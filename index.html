@@ -285,7 +285,8 @@ async function loadData() {
   try {
     const res = await fetch('./gann_data.json?t=' + Date.now());
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    GLOBAL_DATA = await res.json();
+    const rawText = await res.text();
+    GLOBAL_DATA = JSON.parse(rawText.replace(/\bNaN\b/g, '0').replace(/\bInfinity\b/g, '0'));
     statusEl.textContent = `Last Live Update: ${GLOBAL_DATA.updated_at} | Tracked: ${GLOBAL_DATA.count} Stocks`;
     render();
   } catch (e) {
