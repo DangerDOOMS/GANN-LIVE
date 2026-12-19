@@ -72,6 +72,8 @@ CYCLES = [45, 60, 89, 90, 120, 144, 180, 270, 360]
 
 def safe_num(val, default=0.0):
     try:
+        if isinstance(val, pd.Series):
+            val = val.iloc[-1]
         v = float(val)
         return default if (math.isnan(v) or math.isinf(v)) else v
     except Exception:
@@ -318,14 +320,13 @@ def main():
     ][:10]
 
     if top_alerts:
-        lines = [f"<b>W.D. GANN CYCLE LIVE ({payload['updated_at']})</b>
-"]
+        nl = chr(10)
+        lines = [f"<b>W.D. GANN CYCLE LIVE ({payload['updated_at']})</b>{nl}"]
         for s in top_alerts:
             d = s["daily"]
             tag = "SQUARED" if d["is_squared"] else f"T-{d['days_left']}d ({d['next_cycle']})"
             lines.append(f"• <b>{s['symbol']}</b> ₹{d['ltp']} | {s['bias']} | {tag} | RVOL:{s['rvol']}")
-        send_telegram("
-".join(lines))
+        send_telegram(nl.join(lines))
 
 if __name__ == "__main__":
     main()
