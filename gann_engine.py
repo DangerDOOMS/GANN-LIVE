@@ -538,8 +538,7 @@ def send_telegram_alert(payload: Dict[str, Any]) -> None:
     for s in sorted(high_stars, key=lambda x: x["stars"], reverse=True)[:8]:
         lines.append(f"• <b>{s['symbol']}</b> ({s['stars']}⭐) | {s['primary_bias']} | Next: {s['daily']['low']['next_date']}")
 
-    message = "
-".join(lines)
+    message = "\n".join(lines)
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
         r = requests.post(
