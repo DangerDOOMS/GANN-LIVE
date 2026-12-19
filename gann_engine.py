@@ -70,15 +70,20 @@ SECTOR_INDICES = {
 
 CYCLES = [45, 60, 89, 90, 120, 144, 180, 270, 360]
 
+def safe_num(val, default=0.0):
+    try:
+        v = float(val)
+        return default if (math.isnan(v) or math.isinf(v)) else v
+    except Exception:
+        return default
 
 def next_trading_day(dt):
     while dt.weekday() >= 5:
         dt += timedelta(days=1)
     return dt
 
-
 def gann_sq9(price):
-    r = math.sqrt(price)
+    r = math.sqrt(max(0.05, price))
     degs = [45, 90, 135, 180, 270, 360]
     res = {
         "buy_above": round((r + 0.25) ** 2, 2),
@@ -90,22 +95,33 @@ def gann_sq9(price):
         res[f"dn_{d}"] = round(max(0.05, (r - step) ** 2), 2)
     return res
 
-
 def calc_tech(df):
-    c, h, l, v = df['Close'], df['High'], df['Low'], df['Volume']
+    c = df['Close'].ffill()
+    h = df['High'].ffill()
+    l = df['Low'].ffill()
+    v = df['Volume'].fillna(0)
+
     delta = c.diff()
     gain = delta.clip(lower=0).rolling(14).mean()
-    loss = -delta.clip(upper=0).rolling(14).mean()
-    rs = gain / loss.replace(0, np.nan)
-    rsi = float((100 - (100 / (1 + rs))).iloc[-1])
+    loss = (-delta.clip(upper=0)).rolling(14).mean()
+
+    last_gain = safe_num(gain.iloc[-1], 0.0)
+    last_loss = safe_num(loss.iloc[-1], 0.0)
+
+    if last_loss == 0:
+        rsi = 100.0 if last_gain > 0 else 50.0
+    else:
+        rs = last_gain / last_loss
+        rsi = 100.0 - (100.0 / (1.0 + rs))
 
     tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
-    atr = float(tr.rolling(14).mean().iloc[-1])
+    atr = safe_num(tr.rolling(14).mean().iloc[-1], 0.0)
 
-    avg_v = float(v.iloc[-11:-1].mean())
-    rvol = float(v.iloc[-1]) / avg_v if avg_v > 0 else 1.0
-    return round(rvol, 2), round(rsi, 1), round(atr, 2)
+    avg_v = safe_num(v.iloc[-11:-1].mean(), 0.0)
+    last_v = safe_num(v.iloc[-1], 0.0)
+    rvol = (last_v / avg_v) if avg_v > 0 else 1.0
 
+    return round(safe_num(rvol, 1.0), 2), round(safe_num(rsi, 50.0), 1), round(safe_num(atr, 0.0), 2)
 
 def fetch_df(sym):
     for t in TICKER_ALIASES.get(sym, [f"{sym}.NS"]):
@@ -114,11 +130,12 @@ def fetch_df(sym):
             if isinstance(df.columns, pd.MultiIndex):
                 df.columns = df.columns.get_level_values(0)
             if df is not None and len(df) > 60:
-                return df
+                df = df.dropna(subset=['Close', 'High', 'Low'])
+                if len(df) > 60:
+                    return df
         except Exception:
             pass
     return None
-
 
 def analyze_tf(df, lookback):
     sub = df.tail(lookback)
@@ -128,15 +145,15 @@ def analyze_tf(df, lookback):
     if low_idx >= high_idx:
         swing_type = "LOW"
         base_dt = pd.Timestamp(low_idx).to_pydatetime().replace(tzinfo=None)
-        base_price = round(float(sub.loc[low_idx, 'Low']), 2)
+        base_price = round(safe_num(sub.loc[low_idx, 'Low'], 1.0), 2)
     else:
         swing_type = "HIGH"
         base_dt = pd.Timestamp(high_idx).to_pydatetime().replace(tzinfo=None)
-        base_price = round(float(sub.loc[high_idx, 'High']), 2)
+        base_price = round(safe_num(sub.loc[high_idx, 'High'], 1.0), 2)
 
-    ltp = round(float(df['Close'].iloc[-1]), 2)
-    prev = round(float(df['Close'].iloc[-2]), 2)
-    chg_pct = round(((ltp - prev) / prev) * 100, 2)
+    ltp = round(safe_num(df['Close'].iloc[-1], base_price), 2)
+    prev = round(safe_num(df['Close'].iloc[-2], ltp), 2)
+    chg_pct = round(((ltp - prev) / prev) * 100, 2) if prev > 0 else 0.0
     today_naive = NOW.replace(tzinfo=None)
 
     cycle_dates = {}
@@ -155,14 +172,15 @@ def analyze_tf(df, lookback):
             idx = df.index.get_indexer([pd.Timestamp(tdt)], method='nearest')[0]
             if 0 <= idx < len(df):
                 row = df.iloc[idx]
-                c_close = round(float(row['Close']), 2)
+                c_close = round(safe_num(row['Close'], base_price), 2)
+                c_open = round(safe_num(row['Open'], c_close), 2)
                 pts = round(c_close - base_price, 2)
-                pct = round((pts / base_price) * 100, 2)
+                pct = round((pts / base_price) * 100, 2) if base_price > 0 else 0.0
                 completed.append({
                     "cycle": label,
                     "date": tdt.strftime("%d-%b-%y"),
                     "close": c_close,
-                    "candle": "Green" if c_close >= float(row['Open']) else "Red",
+                    "candle": "Green" if c_close >= c_open else "Red",
                     "pts": pts,
                     "pct": pct
                 })
@@ -171,9 +189,9 @@ def analyze_tf(df, lookback):
             next_cycle = label
             next_date = tdt.strftime("%d-%b-%y")
 
-    bars = len(df.loc[base_dt:]) - 1
+    bars = max(0, len(df.loc[base_dt:]) - 1)
     pts_move = abs(ltp - base_price)
-    pct_move = (pts_move / base_price) * 100
+    pct_move = (pts_move / base_price) * 100 if base_price > 0 else 0.0
     is_squared = (bars > 10) and (abs(pts_move - bars) <= max(2.0, bars * 0.03) or abs(pct_move - bars) <= 1.0)
 
     levels = gann_sq9(base_price)
@@ -202,7 +220,6 @@ def analyze_tf(df, lookback):
         "completed": completed[-2:]
     }
 
-
 def send_telegram(msg):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
@@ -212,7 +229,6 @@ def send_telegram(msg):
     except Exception:
         pass
 
-
 def main():
     sectors_data = {}
     for sec, idx in SECTOR_INDICES.items():
@@ -220,19 +236,21 @@ def main():
             sdf = yf.download(idx, period="3mo", interval="1d", progress=False, auto_adjust=True)
             if isinstance(sdf.columns, pd.MultiIndex):
                 sdf.columns = sdf.columns.get_level_values(0)
+            sdf = sdf.dropna(subset=['Close'])
             if len(sdf) >= 20:
-                sma20 = float(sdf['Close'].rolling(20).mean().iloc[-1])
-                ltp = float(sdf['Close'].iloc[-1])
-                prev = float(sdf['Close'].iloc[-2])
+                sma20 = safe_num(sdf['Close'].rolling(20).mean().iloc[-1], 0.0)
+                ltp = safe_num(sdf['Close'].iloc[-1], 0.0)
+                prev = safe_num(sdf['Close'].iloc[-2], ltp)
+                chg = round(((ltp - prev) / prev) * 100, 2) if prev > 0 else 0.0
                 sectors_data[sec] = {
                     "ltp": round(ltp, 2),
-                    "chg_pct": round(((ltp - prev) / prev) * 100, 2),
+                    "chg_pct": chg,
                     "trend": "BULLISH" if ltp >= sma20 else "BEARISH"
                 }
             else:
-                sectors_data[sec] = {"ltp": 0, "chg_pct": 0, "trend": "NEUTRAL"}
+                sectors_data[sec] = {"ltp": 0.0, "chg_pct": 0.0, "trend": "NEUTRAL"}
         except Exception:
-            sectors_data[sec] = {"ltp": 0, "chg_pct": 0, "trend": "NEUTRAL"}
+            sectors_data[sec] = {"ltp": 0.0, "chg_pct": 0.0, "trend": "NEUTRAL"}
 
     stocks_list = []
     for sec, syms in UNIVERSE.items():
@@ -292,7 +310,7 @@ def main():
     }
 
     with open("gann_data.json", "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+        json.dump(payload, f, indent=2, allow_nan=False)
 
     top_alerts = [
         s for s in stocks_list
@@ -300,13 +318,14 @@ def main():
     ][:10]
 
     if top_alerts:
-        lines = [f"<b>W.D. GANN CYCLE LIVE ({payload['updated_at']})</b>\n"]
+        lines = [f"<b>W.D. GANN CYCLE LIVE ({payload['updated_at']})</b>
+"]
         for s in top_alerts:
             d = s["daily"]
             tag = "SQUARED" if d["is_squared"] else f"T-{d['days_left']}d ({d['next_cycle']})"
             lines.append(f"• <b>{s['symbol']}</b> ₹{d['ltp']} | {s['bias']} | {tag} | RVOL:{s['rvol']}")
-        send_telegram("\n".join(lines))
-
+        send_telegram("
+".join(lines))
 
 if __name__ == "__main__":
     main()
