@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>W.D. GANN CYCLE — 100 NSE F&O Live Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: { terminal: { bg: '#0b0f19', card: '#111827', surface: '#161f32', border: '#1f2d47' } }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #0b0f19; color: #e2e8f0; }
+    .table-wrap { overflow-x: auto; max-height: 68vh; }
+    th { position: sticky; top: 0; z-index: 20; background: #131c2e; white-space: nowrap; }
+    td { white-space: nowrap; }
+    .sticky-col { position: sticky; left: 0; z-index: 10; background: #111827; }
+    th.sticky-col { z-index: 30; background: #131c2e; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<header class="sticky top-0 z-40 bg-[#0b0f19]/95 backdrop-blur border-b border-terminal-border px-4 py-3">
+  <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500 to-indigo-600 flex items-center justify-center font-bold text-white">G9</div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-extrabold text-white">W.D. GANN CYCLE</h1>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">100 NSE F&O</span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> LIVE GITHUB NSE FEED
+          </span>
+        </div>
+        <p id="last-updated" class="text-xs text-slate-400 font-mono">Loading live market data...</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="search-input" type="text" placeholder="Search symbol (e.g. RELIANCE)..." class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500" />
+      <select id="sector-filter" class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white">
+        <option value="ALL">All 8 Sectors</option>
+        <option>Banking & Finance</option>
+        <option>IT & Tech</option>
+        <option>Energy & Power</option>
+        <option>Auto & Mobility</option>
+        <option>Pharma & Healthcare</option>
+        <option>Metals & Mining</option>
+        <option>FMCG & Consumer</option>
+        <option>Telecom & Infra</option>
+      </select>
+      <button onclick="loadData()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Refresh</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1600px] w-full mx-auto px-4 py-5 space-y-6">
+  <div class="flex flex-wrap gap-2 border-b border-terminal-border pb-3">
+    <button onclick="switchTab('PRIORITY')" id="tab-PRIORITY" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white">PRIORITY DASHBOARD</button>
+    <button onclick="switchTab('DAILY')" id="tab-DAILY" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: DAILY</button>
+    <button onclick="switchTab('WEEKLY')" id="tab-WEEKLY" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: WEEKLY</button>
+    <button onclick="switchTab('MONTHLY')" id="tab-MONTHLY" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: MONTHLY</button>
+    <button onclick="switchTab('SECTORS')" id="tab-SECTORS" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">8 SECTORS</button>
+  </div>
+
+  <div id="content-area"></div>
+</main>
+
+<script>
+let GLOBAL_DATA = null;
+let CURRENT_TAB = 'PRIORITY';
+
+function calcManualGann(basePrice, baseDateStr) {
+  const r = Math.sqrt(basePrice);
+  const degs = [45, 90, 135, 180, 270, 360];
+  const levels = { buy_above: +((r + 0.25) ** 2).toFixed(2), sell_below: +((r - 0.25) ** 2).toFixed(2) };
+  degs.forEach(d => {
+    levels['up_' + d] = +((r + d / 180) ** 2).toFixed(2);
+    levels['dn_' + d] = +(Math.max(0.05, (r - d / 180) ** 2)).toFixed(2);
+  });
+  const baseDt = new Date(baseDateStr);
+  const cycles = [45, 60, 89, 90, 120, 144, 180, 270, 360];
+  const cycle_dates = {};
+  cycles.forEach(c => {
+    const dt = new Date(baseDt);
+    dt.setDate(dt.getDate() + c);
+    while (dt.getDay() === 0 || dt.getDay() === 6) dt.setDate(dt.getDate() + 1);
+    cycle_dates[c] = dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-');
+  });
+  return { levels, cycle_dates };
+}
+
+function applyOverride(sym, tfKey, newDate, newPrice) {
+  const stock = GLOBAL_DATA.stocks.find(s => s.symbol === sym);
+  if (!stock || !newPrice || !newDate) return;
+  const { levels, cycle_dates } = calcManualGann(parseFloat(newPrice), newDate);
+  stock[tfKey].base_date = newDate;
+  stock[tfKey].base_price = parseFloat(newPrice);
+  stock[tfKey].levels = levels;
+  stock[tfKey].cycle_dates = cycle_dates;
+  render();
+}
+
+function switchTab(tab) {
+  CURRENT_TAB = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.className = b.id === 'tab-' + tab
+      ? 'tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white'
+      : 'tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300 hover:bg-slate-800';
+  });
+  render();
+}
+
+function getFilteredStocks() {
+  if (!GLOBAL_DATA) return [];
+  const q = document.getElementById('search-input').value.trim().toUpperCase();
+  const sec = document.getElementById('sector-filter').value;
+  return GLOBAL_DATA.stocks.filter(s => {
+    const matchQ = !q || s.symbol.includes(q);
+    const matchS = sec === 'ALL' || s.sector === sec;
+    return matchQ && matchS;
+  });
+}
+
+function renderPriority(stocks) {
+  const t1 = stocks.filter(s => s.daily.t1_signal);
+  const calls = stocks.filter(s => s.bias === 'BULLISH' && (s.daily.days_left <= 2 || s.daily.is_squared));
+  const puts = stocks.filter(s => s.bias === 'BEARISH' && (s.daily.days_left <= 2 || s.daily.is_squared));
+
+  const cardHTML = (s, rank) => {
+    const d = s.daily;
+    const lv = d.levels;
+    return `
+      <div class="bg-terminal-card border border-terminal-border rounded-xl p-4 space-y-3">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="flex items-center gap-2">
+              ${rank ? `<span class="px-2 py-0.5 text-xs font-bold rounded bg-amber-500/20 text-amber-300">#${rank}</span>` : ''}
+              <span class="text-base font-extrabold text-white">${s.symbol}</span>
+              <span class="text-xs font-mono text-slate-400">₹${d.ltp} (${d.chg_pct >= 0 ? '+' : ''}${d.chg_pct}%)</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${s.sector}</div>
+          </div>
+          <div class="flex flex-wrap gap-1 justify-end">
+            ${s.sector_match ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300">SECTOR MATCH</span>` : ''}
+            ${d.is_squared ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-purple-500/20 text-purple-300">⚡ SQUARED</span>` : ''}
+            ${d.next_cycle.includes('144') ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300">★ 144 MASTER</span>` : ''}
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-xs font-mono bg-terminal-surface p-2.5 rounded-lg">
+          <div><span class="text-slate-400 block text-[10px]">BASE (${d.swing_type})</span>${d.base_date}<br/>₹${d.base_price}</div>
+          <div><span class="text-slate-400 block text-[10px]">NEXT CYCLE</span>${d.next_cycle}<br/>${d.next_date} (T-${d.days_left})</div>
+          <div><span class="text-slate-400 block text-[10px]">TECHS</span>RVOL: ${s.rvol}x<br/>RSI: ${s.rsi} | ATR: ₹${s.atr}</div>
+        </div>
+        <div class="text-[11px] font-mono grid grid-cols-2 gap-2">
+          <div class="bg-emerald-950/30 border border-emerald-800/40 p-2 rounded">
+            <div class="text-emerald-400 font-bold">BUY ABOVE: ₹${lv.buy_above}</div>
+            <div class="text-slate-300 mt-1">45°: ${lv.up_45} | 90°: ${lv.up_90} | 135°: ${lv.up_135}<br/>180°: ${lv.up_180} | 270°: ${lv.up_270} | 360°: ${lv.up_360}</div>
+          </div>
+          <div class="bg-rose-950/30 border border-rose-800/40 p-2 rounded">
+            <div class="text-rose-400 font-bold">SELL BELOW: ₹${lv.sell_below}</div>
+            <div class="text-slate-300 mt-1">45°: ${lv.dn_45} | 90°: ${lv.dn_90} | 135°: ${lv.dn_135}<br/>180°: ${lv.dn_180} | 270°: ${lv.dn_270} | 360°: ${lv.dn_360}</div>
+          </div>
+        </div>
+      </div>`;
+  };
+
+  return `
+    <div class="space-y-6">
+      <section>
+        <h2 class="text-sm font-bold text-amber-400 uppercase tracking-wider mb-3">Part 1: Next-Day Signal Activated (T+1 Confirmation) (${t1.length})</h2>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${t1.length ? t1.map(s => cardHTML(s)).join('') : '<p class="text-xs text-slate-400">No T+1 breakouts triggered yet.</p>'}</div>
+      </section>
+      <section>
+        <h2 class="text-sm font-bold text-emerald-400 uppercase tracking-wider mb-3">Part 2: Call Side / Bullish Opportunities (Ranked) (${calls.length})</h2>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${calls.length ? calls.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bullish cycle triggers in T-2/T-1 window.</p>'}</div>
+      </section>
+      <section>
+        <h2 class="text-sm font-bold text-rose-400 uppercase tracking-wider mb-3">Part 3: Put Side / Bearish Opportunities (Ranked) (${puts.length})</h2>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${puts.length ? puts.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bearish cycle triggers in T-2/T-1 window.</p>'}</div>
+      </section>
+    </div>`;
+}
+
+function renderMasterTable(stocks, tfKey) {
+  const secA = stocks.filter(s => s[tfKey].swing_type === 'LOW');
+  const secB = stocks.filter(s => s[tfKey].swing_type === 'HIGH');
+
+  const buildRows = (list) => list.map(s => {
+    const t = s[tfKey];
+    const cd = t.cycle_dates;
+    const comp = t.completed.map(c => `${c.cycle}: ${c.candle} (${c.pct}%)`).join(' | ') || '-';
+    return `
+      <tr class="border-b border-terminal-border hover:bg-slate-800/50 text-xs font-mono">
+        <td class="sticky-col px-3 py-2 font-bold text-white">${s.symbol}</td>
+        <td class="px-3 py-2">₹${t.ltp}</td>
+        <td class="px-3 py-2"><input type="date" value="${t.base_date}" onchange="applyOverride('${s.symbol}','${tfKey}',this.value,'${t.base_price}')" class="bg-terminal-surface border border-slate-700 rounded px-1.5 py-0.5 text-xs" /></td>
+        <td class="px-3 py-2"><input type="number" step="0.05" value="${t.base_price}" onchange="applyOverride('${s.symbol}','${tfKey}','${t.base_date}',this.value)" class="w-24 bg-terminal-surface border border-slate-700 rounded px-1.5 py-0.5 text-xs" /></td>
+        <td class="px-3 py-2 text-amber-300 font-bold">${t.next_date} (${t.next_cycle})</td>
+        <td class="px-3 py-2">${cd['45']}</td>
+        <td class="px-3 py-2">${cd['60']}</td>
+        <td class="px-3 py-2 text-indigo-300">${cd['89']}</td>
+        <td class="px-3 py-2">${cd['90']}</td>
+        <td class="px-3 py-2">${cd['120']}</td>
+        <td class="px-3 py-2 text-amber-400 font-bold">${cd['144']}</td>
+        <td class="px-3 py-2">${cd['180']}</td>
+        <td class="px-3 py-2">${cd['270']}</td>
+        <td class="px-3 py-2">${cd['360']}</td>
+        <td class="px-3 py-2 text-slate-400">${comp}</td>
+      </tr>`;
+  }).join('');
+
+  const headers = `
+    <thead>
+      <tr class="text-[11px] text-slate-400 uppercase border-b border-terminal-border">
+        <th class="sticky-col px-3 py-2.5 text-left">Symbol</th>
+        <th class="px-3 py-2.5 text-left">LTP</th>
+        <th class="px-3 py-2.5 text-left">Base Date (Edit)</th>
+        <th class="px-3 py-2.5 text-left">Base Price (Edit)</th>
+        <th class="px-3 py-2.5 text-left">Exact Next Date</th>
+        <th class="px-3 py-2.5 text-left">45d</th>
+        <th class="px-3 py-2.5 text-left">60d</th>
+        <th class="px-3 py-2.5 text-left">89d Fibo</th>
+        <th class="px-3 py-2.5 text-left">90d</th>
+        <th class="px-3 py-2.5 text-left">120d</th>
+        <th class="px-3 py-2.5 text-left">144d MASTER</th>
+        <th class="px-3 py-2.5 text-left">180d</th>
+        <th class="px-3 py-2.5 text-left">270d</th>
+        <th class="px-3 py-2.5 text-left">360d</th>
+        <th class="px-3 py-2.5 text-left">Completed Log</th>
+      </tr>
+    </thead>`;
+
+  return `
+    <div class="space-y-6">
+      <div class="bg-terminal-card border border-terminal-border rounded-xl overflow-hidden">
+        <div class="px-4 py-2.5 bg-emerald-950/40 border-b border-terminal-border text-xs font-bold text-emerald-300">
+          SECTION A: BOTTOM TO TOP (SWING LOW CYCLES — ${secA.length} STOCKS)
+        </div>
+        <div class="table-wrap"><table class="w-full">${headers}<tbody>${buildRows(secA)}</tbody></table></div>
+      </div>
+      <div class="bg-terminal-card border border-terminal-border rounded-xl overflow-hidden">
+        <div class="px-4 py-2.5 bg-rose-950/40 border-b border-terminal-border text-xs font-bold text-rose-300">
+          SECTION B: TOP TO BOTTOM (SWING HIGH CYCLES — ${secB.length} STOCKS)
+        </div>
+        <div class="table-wrap"><table class="w-full">${headers}<tbody>${buildRows(secB)}</tbody></table></div>
+      </div>
+    </div>`;
+}
+
+function renderSectors() {
+  const secs = GLOBAL_DATA.sectors || {};
+  return `<div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">` +
+    Object.entries(secs).map(([name, info]) => `
+      <div class="bg-terminal-card border border-terminal-border rounded-xl p-4">
+        <div class="text-xs text-slate-400">${name}</div>
+        <div class="text-lg font-mono font-bold text-white mt-1">${info.ltp}</div>
+        <div class="mt-2 inline-block px-2 py-0.5 rounded text-xs font-bold ${info.trend === 'BULLISH' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+          ${info.trend} (${info.chg_pct >= 0 ? '+' : ''}${info.chg_pct}%)
+        </div>
+      </div>`).join('') + `</div>`;
+}
+
+function render() {
+  if (!GLOBAL_DATA) return;
+  const stocks = getFilteredStocks();
+  const area = document.getElementById('content-area');
+  if (CURRENT_TAB === 'PRIORITY') area.innerHTML = renderPriority(stocks);
+  else if (CURRENT_TAB === 'DAILY') area.innerHTML = renderMasterTable(stocks, 'daily');
+  else if (CURRENT_TAB === 'WEEKLY') area.innerHTML = renderMasterTable(stocks, 'weekly');
+  else if (CURRENT_TAB === 'MONTHLY') area.innerHTML = renderMasterTable(stocks, 'monthly');
+  else if (CURRENT_TAB === 'SECTORS') area.innerHTML = renderSectors();
+}
+
+async function loadData() {
+  try {
+    const res = await fetch('./gann_data.json?t=' + Date.now());
+    GLOBAL_DATA = await res.json();
+    document.getElementById('last-updated').textContent = `Last Live Update: ${GLOBAL_DATA.updated_at} | Tracked: ${GLOBAL_DATA.count} Stocks`;
+    render();
+  } catch (e) {
+    document.getElementById('last-updated').textContent = 'Waiting for first GitHub Action run to generate gann_data.json...';
+  }
+}
+
+document.getElementById('search-input').addEventListener('input', render);
+document.getElementById('sector-filter').addEventListener('change', render);
+loadData();
+setInterval(loadData, 60000);
+</script>
+</body>
+</html>
