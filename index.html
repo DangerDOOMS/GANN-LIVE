@@ -3,162 +3,700 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>W.D. GANN CYCLE — 100 NSE F&O Live Terminal</title>
-  <script src="https://tailwindcss.com"></script>
-  <link href="https://googleapis.com" rel="stylesheet" />
+  <title>W.D. GANN CYCLE — Live 100 NSE F&O Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
-          colors: { terminal: { bg: '#0b0f19', card: '#111827', surface: '#161f32', border: '#1f2d47' } }
+          colors: {
+            terminal: '#0a0e17',
+            card: '#111827',
+            borderc: '#1f2937',
+          }
         }
       }
-    };
+    }
   </script>
   <style>
-    body { background-color: #0b0f19; color: #e2e8f0; }
-    .table-wrap { overflow-x: auto; max-height: 68vh; }
-    th { position: sticky; top: 0; z-index: 20; background: #131c2e; white-space: nowrap; }
-    td { white-space: nowrap; vertical-align: top; }
-    .sticky-col { position: sticky; left: 0; z-index: 10; background: #111827; }
-    th.sticky-col { z-index: 30; background: #131c2e; }
+    body { background-color: #0a0e17; color: #e5e7eb; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a0e17; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+    .tab-btn.active { background: #1d4ed8; color: #fff; border-color: #3b82f6; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-<!-- Chart Modal -->
-<div id="chart-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-  <div class="bg-terminal-card border border-terminal-border rounded-2xl max-w-4xl w-full p-5 space-y-4 shadow-2xl">
-    <div class="flex justify-between items-center border-b border-terminal-border pb-3">
-      <div>
-        <h3 id="modal-title" class="text-lg font-extrabold text-white">STOCK CHART</h3>
-        <p id="modal-sub" class="text-xs font-mono text-slate-400"></p>
-      </div>
-      <button onclick="closeChart()" class="px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/40 text-xs font-bold">✕ Close</button>
-    </div>
-    <canvas id="gann-canvas" width="860" height="360" class="w-full bg-[#090d16] rounded-xl border border-terminal-border"></canvas>
-    <div id="modal-levels" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono"></div>
-  </div>
-</div>
-
-<!-- Custom Stock Modal -->
-<div id="custom-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-  <div class="bg-terminal-card border border-terminal-border rounded-2xl max-w-md w-full p-5 space-y-4">
-    <div class="flex justify-between items-center border-b border-terminal-border pb-2">
-      <h3 class="text-base font-extrabold text-white">➕ Add Custom Stock / Manual Swing</h3>
-      <button onclick="document.getElementById('custom-modal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm">✕</button>
-    </div>
-    <div class="space-y-3 text-xs">
-      <div>
-        <label class="text-slate-400 block mb-1">Stock Symbol (e.g. RELIANCE or NIFTY)</label>
-        <input id="cust-sym" type="text" placeholder="SYMBOL" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white uppercase" />
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="text-slate-400 block mb-1">Swing Type</label>
-          <select id="cust-side" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white">
-            <option value="LOW">Bottom to Top (Swing Low)</option>
-            <option value="HIGH">Top to Bottom (Swing High)</option>
-          </select>
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-[#0d1321]/95 backdrop-blur border-b border-gray-800 px-4 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500 to-blue-600 flex items-center justify-center font-black text-white text-sm shadow">
+          G9
         </div>
         <div>
-          <label class="text-slate-400 block mb-1">Current Price (LTP ₹)</label>
-          <input id="cust-ltp" type="number" step="0.05" placeholder="1500" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+          <h1 class="text-lg font-extrabold tracking-wide text-white leading-tight">W.D. GANN CYCLE</h1>
+          <p id="statusText" class="text-[11px] text-gray-400">Loading live NSE F&O data...</p>
         </div>
       </div>
-      <div class="grid grid-cols-2 gap-2">
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="searchInput" type="text" placeholder="Search symbol/sector..."
+          class="bg-gray-900 border border-gray-700 text-xs rounded-lg px-3 py-1.5 text-gray-200 focus:outline-none focus:border-blue-500 w-44" />
+
+        <select id="sortSelect" class="bg-gray-900 border border-gray-700 text-xs rounded-lg px-2.5 py-1.5 text-gray-200 focus:outline-none focus:border-blue-500">
+          <option value="stars_desc">Sort: 5-Star (High → Low)</option>
+          <option value="date_asc">Sort: Next Date (Asc)</option>
+          <option value="date_desc">Sort: Next Date (Desc)</option>
+          <option value="ltp_asc">Sort: Price LTP (Asc)</option>
+          <option value="ltp_desc">Sort: Price LTP (Desc)</option>
+        </select>
+
+        <button onclick="openCustomModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+          + Custom Stock
+        </button>
+        <button onclick="resetEdits()" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+          Reset Edits
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-[1600px] mx-auto mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+      <button data-tab="priority" class="tab-btn active whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        PRIORITY DASHBOARD
+      </button>
+      <button data-tab="confluence" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        🔥 D+W+M COMMON
+      </button>
+      <button data-tab="squared" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        ⚡ PRICE-TIME SQUARED
+      </button>
+      <button data-tab="flip" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        🔄 POST-CYCLE FLIP
+      </button>
+      <button data-tab="master_daily" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        MASTER: DAILY
+      </button>
+      <button data-tab="master_weekly" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        MASTER: WEEKLY
+      </button>
+      <button data-tab="master_monthly" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        MASTER: MONTHLY
+      </button>
+      <button data-tab="sectors" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-md border border-gray-700 bg-gray-900 text-gray-300 hover:text-white transition">
+        8 SECTORS
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="appContainer" class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 space-y-6">
+    <div class="text-center py-20 text-gray-500 text-sm">Fetching ./gann_data.json...</div>
+  </main>
+
+  <!-- Candlestick Chart Modal -->
+  <div id="chartModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-gray-700 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
         <div>
-          <label class="text-slate-400 block mb-1">Base Swing Date</label>
-          <input id="cust-date" type="date" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+          <h2 id="chartTitle" class="text-base font-bold text-white">SYMBOL</h2>
+          <p id="chartSub" class="text-xs text-gray-400">60-Day Candlestick + Gann Square of 9 Levels</p>
+        </div>
+        <button onclick="closeChartModal()" class="text-gray-400 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-4">
+        <canvas id="candleCanvas" width="880" height="400" class="w-full h-[360px] bg-[#0a0e17] rounded-lg border border-gray-800"></canvas>
+        <div id="chartLegend" class="mt-3 flex flex-wrap gap-3 text-[11px] text-gray-300"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Stock Modal -->
+  <div id="customModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-gray-700 rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+        <h2 class="text-sm font-bold text-white">+ Add Custom Stock</h2>
+        <button onclick="closeCustomModal()" class="text-gray-400 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div>
+          <label class="block text-gray-400 mb-1">Symbol (e.g., ZOMATO)</label>
+          <input id="cSym" type="text" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white uppercase" />
         </div>
         <div>
-          <label class="text-slate-400 block mb-1">Base Swing Price (₹)</label>
-          <input id="cust-price" type="number" step="0.05" placeholder="1420" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+          <label class="block text-gray-400 mb-1">Sector</label>
+          <input id="cSector" type="text" value="Custom" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white" />
         </div>
-      </div>
-      <button onclick="addCustomStock()" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white">Calculate & Add to Terminal</button>
-    </div>
-  </div>
-</div>
-
-<header class="sticky top-0 z-40 bg-[#0b0f19]/95 backdrop-blur border-b border-terminal-border px-4 py-3">
-  <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500 to-indigo-600 flex items-center justify-center font-bold text-white">G9</div>
-      <div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-lg font-extrabold text-white">W.D. GANN CYCLE</h1>
-          <span id="stock-count-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">100 NSE F&O</span>
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> LIVE GITHUB NSE FEED
-          </span>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-gray-400 mb-1">Current LTP (₹)</label>
+            <input id="cLtp" type="number" step="0.05" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-gray-400 mb-1">Base Date</label>
+            <input id="cBaseDate" type="date" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white" />
+          </div>
         </div>
-        <p id="last-updated" class="text-xs text-slate-400 font-mono">Loading live NSE F&O data...</p>
+        <div>
+          <label class="block text-gray-400 mb-1">Base Price (₹)</label>
+          <input id="cBasePrice" type="number" step="0.05" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white" />
+        </div>
+        <button onclick="saveCustomStock()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg transition mt-2">
+          Add & Calculate Gann Levels
+        </button>
       </div>
     </div>
-
-    <div class="flex flex-wrap items-center gap-2">
-      <input id="search-input" type="text" placeholder="Search stock..." class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500" />
-      <select id="sector-filter" class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white">
-        <option value="ALL">All 8 Sectors</option>
-        <option>Banking & Finance</option>
-        <option>IT & Tech</option>
-        <option>Energy & Power</option>
-        <option>Auto & Mobility</option>
-        <option>Pharma & Healthcare</option>
-        <option>Metals & Mining</option>
-        <option>FMCG & Consumer</option>
-        <option>Telecom & Infra</option>
-      </select>
-      <select id="sort-select" class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-amber-300 font-semibold">
-        <option value="STARS_DESC">Sort: ⭐⭐⭐⭐⭐ High to Low</option>
-        <option value="DATE_ASC">Sort: Exact Next Date (Asc ↑)</option>
-        <option value="DATE_DESC">Sort: Exact Next Date (Desc ↓)</option>
-        <option value="PRICE_ASC">Sort: Price LTP (Low to High ↑)</option>
-        <option value="PRICE_DESC">Sort: Price LTP (High to Low ↓)</option>
-      </select>
-      <button onclick="document.getElementById('custom-modal').classList.remove('hidden')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">+ Custom Stock</button>
-      <button onclick="resetOverrides()" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold">Reset Edits</button>
-      <button onclick="loadData()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Refresh</button>
-    </div>
-  </div>
-</header>
-
-<main class="max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
-  <div class="flex flex-wrap gap-2 border-b border-terminal-border pb-3">
-    <button onclick="switchTab('PRIORITY')" id="tab-PRIORITY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white">PRIORITY DASHBOARD</button>
-    <button onclick="switchTab('COMMON_TF')" id="tab-COMMON_TF" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-amber-300">🔥 D+W+M COMMON</button>
-    <button onclick="switchTab('SQUARED')" id="tab-SQUARED" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-purple-300">⚡ PRICE-TIME SQUARED</button>
-    <button onclick="switchTab('FLIP')" id="tab-FLIP" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-cyan-300">🔄 POST-CYCLE FLIP</button>
-    <button onclick="switchTab('DAILY')" id="tab-DAILY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: DAILY</button>
-    <button onclick="switchTab('WEEKLY')" id="tab-WEEKLY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: WEEKLY</button>
-    <button onclick="switchTab('MONTHLY')" id="tab-MONTHLY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: MONTHLY</button>
-    <button onclick="switchTab('SECTORS')" id="tab-SECTORS" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">8 SECTORS</button>
   </div>
 
-  <div id="content-area"></div>
-</main>
+  <script>
+    const CYCLE_LABELS = ["45d", "60d", "89d Fibo", "90d", "120d", "144d MASTER", "180d", "270d", "360d"];
+    const CYCLE_DAYS_MAP = { "45d": 45, "60d": 60, "89d Fibo": 89, "90d": 90, "120d": 120, "144d MASTER": 144, "180d": 180, "270d": 270, "360d": 360 };
+    const OVERRIDE_KEY = "gann_manual_overrides_v1";
+    const CUSTOM_KEY = "gann_custom_stocks_v1";
 
-<script>
-let GLOBAL_DATA = null;
-let CURRENT_TAB = 'PRIORITY';
-const OVERRIDE_KEY = 'gann_manual_overrides_v1';
-const CUSTOM_KEY = 'gann_custom_stocks_v1';
+    let rawData = { stocks: [], sectors: {}, updated_at: "", loaded_count: 0 };
+    let activeTab = "priority";
 
-function calcManualGann(basePrice, baseDateStr, ltp, sideType) {
-  const bp = parseFloat(basePrice);
-  const r = Math.sqrt(Math.max(1, bp));
-  const degs =;
-  const levels = {
-    buy_above: +((r + 0.25) ** 2).toFixed(2),
-    sell_below: +(Math.max(0.05, (r - 0.25) ** 2)).toFixed(2)
-  };
-  degs.forEach(d => {
-    levels['up_' + d] = +((r + d / 180) ** 2).toFixed(2);
-    levels['dn_' + d] = +(Math.max(0.05, (r - d / 180) ** 2)).toFixed(2);
-  });
+    function loadOverrides() {
+      try { return JSON.parse(localStorage.getItem(OVERRIDE_KEY) || "{}"); } catch { return {}; }
+    }
+    function saveOverrides(obj) {
+      localStorage.setItem(OVERRIDE_KEY, JSON.stringify(obj));
+    }
+    function loadCustomStocks() {
+      try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]"); } catch { return []; }
+    }
+    function saveCustomStocks(arr) {
+      localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr));
+    }
 
-  const baseDt = new Date(baseDateStr);
-  const today = new Date();
+    function shiftToWeekday(dateObj) {
+      const d = new Date(dateObj.getTime());
+      const day = d.getDay();
+      if (day === 6) d.setDate(d.getDate() + 2);
+      else if (day === 0) d.setDate(d.getDate() + 1);
+      return d;
+    }
+
+    function fmtDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function isSeasonal(d) {
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      if ((m === 3 && day === 21) || (m === 6 && day === 21) || (m === 9 && day === 23) || (m === 12 && day === 22)) return true;
+      return [5, 6, 7, 20, 21, 22, 23].includes(day);
+    }
+
+    function calcSq9(basePrice) {
+      const bp = Math.max(Number(basePrice) || 0.01, 0.01);
+      const sb = Math.sqrt(bp);
+      const angles = [45, 90, 135, 180, 270, 360];
+      const upside = {}, downside = {};
+      angles.forEach(a => {
+        const s = a / 180;
+        upside[String(a)] = Number(((sb + s) ** 2).toFixed(2));
+        const dr = sb - s;
+        downside[String(a)] = dr > 0 ? Number((dr ** 2).toFixed(2)) : 0;
+      });
+      return { buy_above: upside["45"], sell_below: downside["45"], upside, downside };
+    }
+
+    function recalcSwingFromBase(swingObj, newDateStr, newPrice, ltp) {
+      const bp = Number(newPrice) || swingObj.base_price;
+      const bDate = new Date(newDateStr + "T00:00:00");
+      if (isNaN(bDate.getTime())) return swingObj;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const sq9 = calcSq9(bp);
+      const cycles = {};
+      let nextCycle = "", nextDate = "", nextDiff = 999999;
+
+      CYCLE_LABELS.forEach(label => {
+        const days = CYCLE_DAYS_MAP[label];
+        const raw = new Date(bDate.getTime());
+        raw.setDate(raw.getDate() + days);
+        const cdt = shiftToWeekday(raw);
+        const diff = Math.round((cdt.getTime() - today.getTime()) / 86400000);
+        const old = swingObj.cycles && swingObj.cycles[label] ? swingObj.cycles[label] : {};
+        cycles[label] = {
+          days,
+          date: fmtDate(cdt),
+          diff,
+          seasonal: isSeasonal(cdt),
+          is_master: days === 144,
+          close: diff < 0 ? old.close : null,
+          color: diff < 0 ? old.color : "",
+          net_pts: diff < 0 && old.close ? Number((old.close - bp).toFixed(2)) : 0,
+          net_pct: diff < 0 && old.close ? Number((((old.close - bp) / bp) * 100).toFixed(2)) : 0,
+        };
+        if (diff >= 0 && diff < nextDiff) {
+          nextDiff = diff;
+          nextCycle = label;
+          nextDate = fmtDate(cdt);
+        }
+      });
+
+      return {
+        ...swingObj,
+        base_date: newDateStr,
+        base_price: bp,
+        sq9,
+        cycles,
+        next_cycle: nextCycle,
+        next_date: nextDate,
+        next_diff: nextDiff === 999999 ? 999 : nextDiff,
+      };
+    }
+
+    function getAllStocks() {
+      const overrides = loadOverrides();
+      const custom = loadCustomStocks();
+      const combined = [...rawData.stocks, ...custom];
+      return combined.map(s => {
+        const clone = JSON.parse(JSON.stringify(s));
+        ["daily", "weekly", "monthly"].forEach(tf => {
+          ["low", "high"].forEach(side => {
+            const k = `${clone.symbol}_${tf}_${side}`;
+            if (overrides[k]) {
+              clone[tf][side] = recalcSwingFromBase(
+                clone[tf][side],
+                overrides[k].date,
+                overrides[k].price,
+                clone.ltp
+              );
+            }
+          });
+        });
+        return clone;
+      });
+    }
+
+    function sortAndFilter(list) {
+      const q = (document.getElementById("searchInput").value || "").trim().toUpperCase();
+      let res = list.filter(s => !q || s.symbol.toUpperCase().includes(q) || s.sector.toUpperCase().includes(q));
+      const mode = document.getElementById("sortSelect").value;
+      res.sort((a, b) => {
+        if (mode === "stars_desc") return (b.stars - a.stars) || (a.daily.low.next_diff - b.daily.low.next_diff);
+        if (mode === "date_asc") return a.daily.low.next_diff - b.daily.low.next_diff;
+        if (mode === "date_desc") return b.daily.low.next_diff - a.daily.low.next_diff;
+        if (mode === "ltp_asc") return a.ltp - b.ltp;
+        if (mode === "ltp_desc") return b.ltp - a.ltp;
+        return 0;
+      });
+      return res;
+    }
+
+    function biasBadge(bias) {
+      return bias === "BULLISH"
+        ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">BULLISH</span>`
+        : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">BEARISH</span>`;
+    }
+
+    function renderPriorityRow(s, sideObj, extraTag = "") {
+      const starsStr = "⭐".repeat(s.stars || 1);
+      const u = sideObj.sq9.upside;
+      const d = sideObj.sq9.downside;
+      return `
+        <tr class="border-b border-gray-800/80 hover:bg-gray-800/40 text-xs tabular-nums">
+          <td class="px-3 py-2 font-bold">
+            <button onclick="openChartModal('${s.symbol}')" class="text-blue-400 hover:underline text-left">${s.symbol}</button>
+            <div class="text-[10px] text-gray-500 font-normal">${s.sector}</div>
+            ${extraTag}
+          </td>
+          <td class="px-2 py-2 font-semibold">
+            ₹${s.ltp.toFixed(2)}
+            <div class="text-[10px] ${s.chg_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct}%</div>
+          </td>
+          <td class="px-2 py-2 text-[11px]">
+            <div>${sideObj.base_date}</div>
+            <div class="text-gray-400">₹${Number(sideObj.base_price).toFixed(2)}</div>
+          </td>
+          <td class="px-2 py-2 text-[11px]">
+            <div class="font-semibold text-amber-300">${sideObj.next_cycle || '-'}</div>
+            <div class="text-gray-300">${sideObj.next_date || '-'}</div>
+          </td>
+          <td class="px-2 py-2">
+            ${biasBadge(sideObj.bias)}
+            <div class="text-[10px] mt-1">${starsStr}</div>
+          </td>
+          <td class="px-2 py-2">
+            ${s.confluence !== 'NONE' ? `<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 text-[10px] font-bold">${s.confluence}</span>` : `<span class="text-gray-600 text-[10px]">—</span>`}
+          </td>
+          <td class="px-2 py-2 text-[11px]">
+            <div>RVOL: <span class="${s.rvol >= 1.5 ? 'text-amber-300 font-bold' : 'text-gray-300'}">${s.rvol}x</span></div>
+            <div class="text-gray-400">RSI: ${s.rsi} | ATR: ₹${s.atr}</div>
+          </td>
+          <td class="px-2 py-2 text-[10px] leading-relaxed">
+            <div><span class="text-emerald-400 font-bold">Buy&gt;</span> ${sideObj.sq9.buy_above} | <span class="text-rose-400 font-bold">Sell&lt;</span> ${sideObj.sq9.sell_below}</div>
+            <div class="text-emerald-300/80">▲ 90:${u["90"]} 135:${u["135"]} 180:${u["180"]} 270:${u["270"]} 360:${u["360"]}</div>
+            <div class="text-rose-300/80">▼ 90:${d["90"]} 135:${d["135"]} 180:${d["180"]} 270:${d["270"]} 360:${d["360"]}</div>
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderPriorityTable(title, rowsHtml, badgeColor) {
+      return `
+        <section class="bg-[#111827] border border-gray-800 rounded-xl overflow-hidden shadow">
+          <div class="px-4 py-2.5 border-b border-gray-800 flex items-center justify-between bg-[#0f172a]">
+            <h2 class="text-xs font-extrabold tracking-wider uppercase ${badgeColor}">${title}</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[1000px]">
+              <thead class="bg-gray-900/80 text-[10px] uppercase text-gray-400 border-b border-gray-800">
+                <tr>
+                  <th class="px-3 py-2">Symbol</th>
+                  <th class="px-2 py-2">LTP</th>
+                  <th class="px-2 py-2">Base Date / Price</th>
+                  <th class="px-2 py-2">Next Cycle & Date</th>
+                  <th class="px-2 py-2">Bias / Stars</th>
+                  <th class="px-2 py-2">D+W+M</th>
+                  <th class="px-2 py-2">RVOL / RSI / ATR</th>
+                  <th class="px-2 py-2">Square of 9 Levels (45°–360°)</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml || `<tr><td colspan="8" class="text-center py-6 text-gray-500 text-xs">No matching stocks.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderMasterSection(title, stocks, tf, side, accentClass) {
+      const headerCycles = CYCLE_LABELS.map(l => `<th class="px-2 py-2 whitespace-nowrap text-center ${l === '144d MASTER' ? 'text-amber-300' : ''}">${l}</th>`).join("");
+      const rows = stocks.map(s => {
+        const obj = s[tf][side];
+        const cells = CYCLE_LABELS.map(l => {
+          const c = obj.cycles[l];
+          if (!c) return `<td class="px-2 py-1.5 text-center text-gray-600">—</td>`;
+          const seasonalCls = c.seasonal ? "bg-amber-500/15 border border-amber-500/30 rounded" : "";
+          const isMasterCls = c.is_master ? "ring-1 ring-amber-400/50 rounded" : "";
+          let sub = "";
+          if (c.diff < 0 && c.close !== null) {
+            const retCls = c.net_pct >= 0 ? "text-emerald-400" : "text-rose-400";
+            sub = `<div class="text-[10px] ${retCls}">₹${c.close} (${c.net_pct >= 0 ? '+' : ''}${c.net_pct}%)</div>`;
+          } else if (c.diff === 0) {
+            sub = `<div class="text-[9px] font-bold text-amber-300">TODAY</div>`;
+          }
+          return `<td class="px-1.5 py-1.5 text-center text-[10px] whitespace-nowrap">
+            <div class="px-1 py-0.5 ${seasonalCls} ${isMasterCls}">
+              <div class="${c.diff >= 0 && c.diff <= 3 ? 'text-amber-300 font-bold' : 'text-gray-300'}">${c.date}</div>
+              ${sub}
+            </div>
+          </td>`;
+        }).join("");
+
+        return `
+          <tr class="border-b border-gray-800/80 hover:bg-gray-800/40 text-xs tabular-nums">
+            <td class="px-3 py-2 font-bold sticky left-0 bg-[#111827]">
+              <button onclick="openChartModal('${s.symbol}')" class="text-blue-400 hover:underline">${s.symbol}</button>
+              <div class="text-[10px] text-gray-500">₹${s.ltp.toFixed(2)}</div>
+            </td>
+            <td class="px-2 py-1.5">
+              <input type="date" value="${obj.base_date}"
+                onchange="updateOverride('${s.symbol}','${tf}','${side}','date',this.value)"
+                class="bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-[10px] text-gray-200 w-28" />
+              <input type="number" step="0.05" value="${obj.base_price}"
+                onchange="updateOverride('${s.symbol}','${tf}','${side}','price',this.value)"
+                class="bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-[10px] text-gray-200 w-20 mt-0.5 block" />
+            </td>
+            ${cells}
+            <td class="px-2 py-2 whitespace-nowrap text-center">
+              <div class="text-[11px] font-semibold text-amber-300">${obj.next_date || '-'}</div>
+              <div class="mt-0.5">${biasBadge(obj.bias)}</div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      return `
+        <section class="bg-[#111827] border border-gray-800 rounded-xl overflow-hidden shadow">
+          <div class="px-4 py-2.5 border-b border-gray-800 bg-[#0f172a]">
+            <h2 class="text-xs font-extrabold tracking-wider uppercase ${accentClass}">${title} (${stocks.length})</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[1300px]">
+              <thead class="bg-gray-900/80 text-[10px] uppercase text-gray-400 border-b border-gray-800">
+                <tr>
+                  <th class="px-3 py-2 sticky left-0 bg-gray-900">Symbol</th>
+                  <th class="px-2 py-2">Base Date / Price (Edit)</th>
+                  ${headerCycles}
+                  <th class="px-2 py-2 text-center">Next Date & Bias</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    function render() {
+      const container = document.getElementById("appContainer");
+      const stocks = sortAndFilter(getAllStocks());
+
+      if (activeTab === "priority") {
+        const flips = stocks.filter(s => s.daily.low.trend_flip || s.daily.high.trend_flip);
+        const calls = stocks.filter(s => s.primary_bias === "BULLISH");
+        const puts = stocks.filter(s => s.primary_bias === "BEARISH");
+
+        const flipHtml = flips.map(s => {
+          const obj = s.daily.low.trend_flip ? s.daily.low : s.daily.high;
+          return renderPriorityRow(s, obj, `<div class="mt-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">${obj.flip_signal}</div>`);
+        }).join("");
+
+        const callHtml = calls.slice(0, 40).map(s => renderPriorityRow(s, s.daily.low)).join("");
+        const putHtml = puts.slice(0, 40).map(s => renderPriorityRow(s, s.daily.high)).join("");
+
+        container.innerHTML =
+          renderPriorityTable(`Part 1: Post-Cycle Trend Flip (T+0 to T+2) — ${flips.length}`, flipHtml, "text-purple-400") +
+          renderPriorityTable(`Part 2: Call Side / Bullish Opportunities — ${calls.length}`, callHtml, "text-emerald-400") +
+          renderPriorityTable(`Part 3: Put Side / Bearish Opportunities — ${puts.length}`, putHtml, "text-rose-400");
+      } else if (activeTab === "confluence") {
+        const list = stocks.filter(s => s.confluence_count >= 2);
+        const html = list.map(s => renderPriorityRow(s, s.daily.low)).join("");
+        container.innerHTML = renderPriorityTable(`🔥 D+W+M Common Confluence (${list.length})`, html, "text-orange-400");
+      } else if (activeTab === "squared") {
+        const list = stocks.filter(s => s.daily.low.is_squared || s.daily.high.is_squared);
+        const html = list.map(s => {
+          const obj = s.daily.low.is_squared ? s.daily.low : s.daily.high;
+          return renderPriorityRow(s, obj, `<div class="mt-1 text-[9px] font-bold text-amber-300">⚡ ${obj.square_reason}</div>`);
+        }).join("");
+        container.innerHTML = renderPriorityTable(`⚡ 1:1 Price-Time Squared (${list.length})`, html, "text-amber-400");
+      } else if (activeTab === "flip") {
+        const list = stocks.filter(s => s.daily.low.trend_flip || s.daily.high.trend_flip);
+        const html = list.map(s => {
+          const obj = s.daily.low.trend_flip ? s.daily.low : s.daily.high;
+          return renderPriorityRow(s, obj, `<div class="mt-1 text-[9px] font-bold text-purple-300">${obj.flip_signal}</div>`);
+        }).join("");
+        container.innerHTML = renderPriorityTable(`🔄 Post-Cycle Flip (T+0 to T+2) (${list.length})`, html, "text-purple-400");
+      } else if (activeTab === "master_daily") {
+        container.innerHTML =
+          renderMasterSection("Section A: Bottom to Top (Swing Low) — Daily", stocks, "daily", "low", "text-emerald-400") +
+          renderMasterSection("Section B: Top to Bottom (Swing High) — Daily", stocks, "daily", "high", "text-rose-400");
+      } else if (activeTab === "master_weekly") {
+        container.innerHTML =
+          renderMasterSection("Section A: Bottom to Top (Swing Low) — Weekly", stocks, "weekly", "low", "text-emerald-400") +
+          renderMasterSection("Section B: Top to Bottom (Swing High) — Weekly", stocks, "weekly", "high", "text-rose-400");
+      } else if (activeTab === "master_monthly") {
+        container.innerHTML =
+          renderMasterSection("Section A: Bottom to Top (Swing Low) — Monthly", stocks, "monthly", "low", "text-emerald-400") +
+          renderMasterSection("Section B: Top to Bottom (Swing High) — Monthly", stocks, "monthly", "high", "text-rose-400");
+      } else if (activeTab === "sectors") {
+        const cards = Object.entries(rawData.sectors || {}).map(([name, info]) => {
+          const up = info.chg_pct >= 0;
+          return `
+            <div class="bg-[#111827] border border-gray-800 rounded-xl p-4 shadow flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-200">${name}</span>
+                  ${biasBadge(info.trend)}
+                </div>
+                <div class="text-[10px] text-gray-500 mt-0.5">${info.index} • ${info.count} F&O Stocks</div>
+              </div>
+              <div class="mt-4 flex items-baseline justify-between tabular-nums">
+                <span class="text-xl font-extrabold text-white">${Number(info.price).toLocaleString('en-IN')}</span>
+                <span class="text-xs font-bold ${up ? 'text-emerald-400' : 'text-rose-400'}">${up ? '+' : ''}${info.chg_pct}%</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+        container.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">${cards}</div>`;
+      }
+    }
+
+    function updateOverride(sym, tf, side, field, val) {
+      const ov = loadOverrides();
+      const k = `${sym}_${tf}_${side}`;
+      const stock = getAllStocks().find(x => x.symbol === sym);
+      if (!ov[k]) {
+        ov[k] = {
+          date: stock[tf][side].base_date,
+          price: stock[tf][side].base_price,
+        };
+      }
+      ov[k][field] = field === "price" ? Number(val) : val;
+      saveOverrides(ov);
+      render();
+    }
+
+    function resetEdits() {
+      if (confirm("Reset all manual Base Date/Price edits and custom stocks?")) {
+        localStorage.removeItem(OVERRIDE_KEY);
+        localStorage.removeItem(CUSTOM_KEY);
+        render();
+      }
+    }
+
+    function openCustomModal() { document.getElementById("customModal").classList.remove("hidden"); }
+    function closeCustomModal() { document.getElementById("customModal").classList.add("hidden"); }
+
+    function saveCustomStock() {
+      const sym = (document.getElementById("cSym").value || "").trim().toUpperCase();
+      const sector = (document.getElementById("cSector").value || "Custom").trim();
+      const ltp = Number(document.getElementById("cLtp").value);
+      const baseDate = document.getElementById("cBaseDate").value;
+      const basePrice = Number(document.getElementById("cBasePrice").value);
+      if (!sym || !ltp || !baseDate || !basePrice) {
+        alert("Please fill all fields.");
+        return;
+      }
+      const emptySwing = recalcSwingFromBase({ base_date: baseDate, base_price: basePrice, sq9: {}, cycles: {} }, baseDate, basePrice, ltp);
+      emptySwing.bias = ltp >= emptySwing.sq9.buy_above ? "BULLISH" : "BEARISH";
+      emptySwing.is_squared = false;
+      emptySwing.trend_flip = false;
+      emptySwing.flip_signal = "";
+
+      const customObj = {
+        symbol: sym, sector, sector_trend: "NEUTRAL", ltp, chg_pct: 0,
+        rsi: 50, atr: 0, rvol: 1.0, stars: 3, confluence: "NONE", confluence_count: 0,
+        primary_bias: emptySwing.bias,
+        daily: { low: emptySwing, high: JSON.parse(JSON.stringify(emptySwing)) },
+        weekly: { low: JSON.parse(JSON.stringify(emptySwing)), high: JSON.parse(JSON.stringify(emptySwing)) },
+        monthly: { low: JSON.parse(JSON.stringify(emptySwing)), high: JSON.parse(JSON.stringify(emptySwing)) },
+        candles: [],
+      };
+      const arr = loadCustomStocks();
+      arr.push(customObj);
+      saveCustomStocks(arr);
+      closeCustomModal();
+      render();
+    }
+
+    function openChartModal(sym) {
+      const stock = getAllStocks().find(s => s.symbol === sym);
+      if (!stock) return;
+      document.getElementById("chartTitle").textContent = `${stock.symbol} — ₹${stock.ltp.toFixed(2)}`;
+      document.getElementById("chartSub").textContent = `${stock.sector} | Last 60 Daily Candles + Gann Square of 9 Levels`;
+      document.getElementById("chartModal").classList.remove("hidden");
+      drawCandlestickChart(stock);
+    }
+
+    function closeChartModal() {
+      document.getElementById("chartModal").classList.add("hidden");
+    }
+
+    function drawCandlestickChart(stock) {
+      const canvas = document.getElementById("candleCanvas");
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const candles = stock.candles || [];
+      if (candles.length === 0) {
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "14px sans-serif";
+        ctx.fillText("No candle history available for this stock.", W / 2 - 120, H / 2);
+        return;
+      }
+
+      const sq = stock.daily.low.sq9;
+      const levels = [
+        { label: "Base", val: stock.daily.low.base_price, color: "#9ca3af" },
+        { label: "Buy Above (45°)", val: sq.buy_above, color: "#10b981" },
+        { label: "Sell Below (45°)", val: sq.sell_below, color: "#f43f5e" },
+        { label: "+90°", val: sq.upside["90"], color: "#34d399" },
+        { label: "-90°", val: sq.downside["90"], color: "#fb7185" },
+      ];
+
+      let minP = Math.min(...candles.map(c => c.l));
+      let maxP = Math.max(...candles.map(c => c.h));
+      levels.forEach(lv => {
+        if (lv.val > minP * 0.8 && lv.val < maxP * 1.2) {
+          minP = Math.min(minP, lv.val);
+          maxP = Math.max(maxP, lv.val);
+        }
+      });
+      const pad = (maxP - minP) * 0.08 || 1;
+      minP -= pad; maxP += pad;
+
+      const margin = { l: 10, r: 70, t: 20, b: 25 };
+      const chartW = W - margin.l - margin.r;
+      const chartH = H - margin.t - margin.b;
+      const yFor = p => margin.t + chartH - ((p - minP) / (maxP - minP)) * chartH;
+
+      // Horizontal Gann Levels
+      ctx.setLineDash([5, 4]);
+      ctx.font = "10px monospace";
+      levels.forEach(lv => {
+        if (lv.val < minP || lv.val > maxP) return;
+        const y = yFor(lv.val);
+        ctx.strokeStyle = lv.color;
+        ctx.beginPath();
+        ctx.moveTo(margin.l, y);
+        ctx.lineTo(W - margin.r, y);
+        ctx.stroke();
+        ctx.fillStyle = lv.color;
+        ctx.fillText(`${lv.val.toFixed(1)}`, W - margin.r + 5, y + 3);
+      });
+      ctx.setLineDash([]);
+
+      // Candlesticks
+      const step = chartW / candles.length;
+      const bodyW = Math.max(3, step * 0.62);
+      candles.forEach((c, i) => {
+        const x = margin.l + i * step + step / 2;
+        const isUp = c.c >= c.o;
+        const col = isUp ? "#10b981" : "#f43f5e";
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x, yFor(c.h));
+        ctx.lineTo(x, yFor(c.l));
+        ctx.stroke();
+        const top = yFor(Math.max(c.o, c.c));
+        const bot = yFor(Math.min(c.o, c.c));
+        ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
+      });
+
+      document.getElementById("chartLegend").innerHTML = levels.map(l =>
+        `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${l.color}"></span>${l.label}: ₹${l.val.toFixed(2)}</span>`
+      ).join("");
+    }
+
+    // Tab clicks
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("sortSelect").addEventListener("change", render);
+
+    // Fetch live JSON with NaN fallback parsing
+    async function init() {
+      try {
+        const res = await fetch(`./gann_data.json?t=${Date.now()}`);
+        const text = await res.text();
+        const safeText = text.replace(/NaN/g, "0").replace(/Infinity/g, "0").replace(/-Infinity/g, "0");
+        rawData = JSON.parse(safeText);
+        document.getElementById("statusText").textContent =
+          `Updated: ${rawData.updated_at} IST • ${rawData.loaded_count}/${rawData.expected_count || 100} Stocks Loaded`;
+        render();
+      } catch (err) {
+        document.getElementById("statusText").textContent = "Error loading gann_data.json — run gann_engine.py first.";
+        document.getElementById("appContainer").innerHTML =
+          `<div class="bg-rose-950/40 border border-rose-800 rounded-xl p-6 text-center text-rose-300 text-sm">
+            Could not load <code>./gann_data.json</code>. Make sure GitHub Actions has generated it or run <code>python gann_engine.py</code> locally.
+          </div>`;
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
