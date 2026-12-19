@@ -120,7 +120,7 @@ function switchTab(tab) {
 }
 
 function getFilteredStocks() {
-  if (!GLOBAL_DATA) return [];
+  if (!GLOBAL_DATA || !Array.isArray(GLOBAL_DATA.stocks)) return [];
   const q = document.getElementById('search-input').value.trim().toUpperCase();
   const sec = document.getElementById('sector-filter').value;
   return GLOBAL_DATA.stocks.filter(s => {
@@ -131,9 +131,9 @@ function getFilteredStocks() {
 }
 
 function renderPriority(stocks) {
-  const t1 = stocks.filter(s => s.daily.t1_signal);
-  const calls = stocks.filter(s => s.bias === 'BULLISH' && (s.daily.days_left <= 2 || s.daily.is_squared));
-  const puts = stocks.filter(s => s.bias === 'BEARISH' && (s.daily.days_left <= 2 || s.daily.is_squared));
+  const t1 = stocks.filter(s => s.daily && s.daily.t1_signal);
+  const calls = stocks.filter(s => s.bias === 'BULLISH' && s.daily && (s.daily.days_left <= 2 || s.daily.is_squared));
+  const puts = stocks.filter(s => s.bias === 'BEARISH' && s.daily && (s.daily.days_left <= 2 || s.daily.is_squared));
 
   const cardHTML = (s, rank) => {
     const d = s.daily;
@@ -181,23 +181,23 @@ function renderPriority(stocks) {
       </section>
       <section>
         <h2 class="text-sm font-bold text-emerald-400 uppercase tracking-wider mb-3">Part 2: Call Side / Bullish Opportunities (Ranked) (${calls.length})</h2>
-        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${calls.length ? calls.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bullish cycle triggers in T-2/T-1 window.</p>'}</div>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${calls.length ? calls.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bullish cycle triggers in T-2/T-1 window. Switch to MASTER: DAILY tab to view all 99 stocks.</p>'}</div>
       </section>
       <section>
         <h2 class="text-sm font-bold text-rose-400 uppercase tracking-wider mb-3">Part 3: Put Side / Bearish Opportunities (Ranked) (${puts.length})</h2>
-        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${puts.length ? puts.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bearish cycle triggers in T-2/T-1 window.</p>'}</div>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${puts.length ? puts.map((s, i) => cardHTML(s, i + 1)).join('') : '<p class="text-xs text-slate-400">No bearish cycle triggers in T-2/T-1 window. Switch to MASTER: DAILY tab to view all 99 stocks.</p>'}</div>
       </section>
     </div>`;
 }
 
 function renderMasterTable(stocks, tfKey) {
-  const secA = stocks.filter(s => s[tfKey].swing_type === 'LOW');
-  const secB = stocks.filter(s => s[tfKey].swing_type === 'HIGH');
+  const secA = stocks.filter(s => s[tfKey] && s[tfKey].swing_type === 'LOW');
+  const secB = stocks.filter(s => s[tfKey] && s[tfKey].swing_type === 'HIGH');
 
   const buildRows = (list) => list.map(s => {
     const t = s[tfKey];
-    const cd = t.cycle_dates;
-    const comp = t.completed.map(c => `${c.cycle}: ${c.candle} (${c.pct}%)`).join(' | ') || '-';
+    const cd = t.cycle_dates || {};
+    const comp = (t.completed || []).map(c => `${c.cycle}: ${c.candle} (${c.pct}%)`).join(' | ') || '-';
     return `
       <tr class="border-b border-terminal-border hover:bg-slate-800/50 text-xs font-mono">
         <td class="sticky-col px-3 py-2 font-bold text-white">${s.symbol}</td>
@@ -205,15 +205,15 @@ function renderMasterTable(stocks, tfKey) {
         <td class="px-3 py-2"><input type="date" value="${t.base_date}" onchange="applyOverride('${s.symbol}','${tfKey}',this.value,'${t.base_price}')" class="bg-terminal-surface border border-slate-700 rounded px-1.5 py-0.5 text-xs" /></td>
         <td class="px-3 py-2"><input type="number" step="0.05" value="${t.base_price}" onchange="applyOverride('${s.symbol}','${tfKey}','${t.base_date}',this.value)" class="w-24 bg-terminal-surface border border-slate-700 rounded px-1.5 py-0.5 text-xs" /></td>
         <td class="px-3 py-2 text-amber-300 font-bold">${t.next_date} (${t.next_cycle})</td>
-        <td class="px-3 py-2">${cd['45']}</td>
-        <td class="px-3 py-2">${cd['60']}</td>
-        <td class="px-3 py-2 text-indigo-300">${cd['89']}</td>
-        <td class="px-3 py-2">${cd['90']}</td>
-        <td class="px-3 py-2">${cd['120']}</td>
-        <td class="px-3 py-2 text-amber-400 font-bold">${cd['144']}</td>
-        <td class="px-3 py-2">${cd['180']}</td>
-        <td class="px-3 py-2">${cd['270']}</td>
-        <td class="px-3 py-2">${cd['360']}</td>
+        <td class="px-3 py-2">${cd['45'] || '-'}</td>
+        <td class="px-3 py-2">${cd['60'] || '-'}</td>
+        <td class="px-3 py-2 text-indigo-300">${cd['89'] || '-'}</td>
+        <td class="px-3 py-2">${cd['90'] || '-'}</td>
+        <td class="px-3 py-2">${cd['120'] || '-'}</td>
+        <td class="px-3 py-2 text-amber-400 font-bold">${cd['144'] || '-'}</td>
+        <td class="px-3 py-2">${cd['180'] || '-'}</td>
+        <td class="px-3 py-2">${cd['270'] || '-'}</td>
+        <td class="px-3 py-2">${cd['360'] || '-'}</td>
         <td class="px-3 py-2 text-slate-400">${comp}</td>
       </tr>`;
   }).join('');
@@ -281,13 +281,15 @@ function render() {
 }
 
 async function loadData() {
+  const statusEl = document.getElementById('last-updated');
   try {
     const res = await fetch('./gann_data.json?t=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     GLOBAL_DATA = await res.json();
-    document.getElementById('last-updated').textContent = `Last Live Update: ${GLOBAL_DATA.updated_at} | Tracked: ${GLOBAL_DATA.count} Stocks`;
+    statusEl.textContent = `Last Live Update: ${GLOBAL_DATA.updated_at} | Tracked: ${GLOBAL_DATA.count} Stocks`;
     render();
   } catch (e) {
-    document.getElementById('last-updated').textContent = 'Waiting for first GitHub Action run to generate gann_data.json...';
+    statusEl.innerHTML = `<span class="text-rose-400">Error loading gann_data.json (${e.message}). Please hard-refresh or check GitHub Pages.</span>`;
   }
 }
 
