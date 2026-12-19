@@ -1,272 +1,164 @@
-import os
-import json
-import math
-import time
-import requests
-import numpy as np
-import pandas as pd
-import yfinance as yf
-from datetime import datetime, timedelta
-import pytz
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>W.D. GANN CYCLE — 100 NSE F&O Live Terminal</title>
+  <script src="https://tailwindcss.com"></script>
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: { terminal: { bg: '#0b0f19', card: '#111827', surface: '#161f32', border: '#1f2d47' } }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #0b0f19; color: #e2e8f0; }
+    .table-wrap { overflow-x: auto; max-height: 68vh; }
+    th { position: sticky; top: 0; z-index: 20; background: #131c2e; white-space: nowrap; }
+    td { white-space: nowrap; vertical-align: top; }
+    .sticky-col { position: sticky; left: 0; z-index: 10; background: #111827; }
+    th.sticky-col { z-index: 30; background: #131c2e; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
 
-IST = pytz.timezone('Asia/Kolkata')
-NOW = datetime.now(IST)
+<!-- Chart Modal -->
+<div id="chart-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="bg-terminal-card border border-terminal-border rounded-2xl max-w-4xl w-full p-5 space-y-4 shadow-2xl">
+    <div class="flex justify-between items-center border-b border-terminal-border pb-3">
+      <div>
+        <h3 id="modal-title" class="text-lg font-extrabold text-white">STOCK CHART</h3>
+        <p id="modal-sub" class="text-xs font-mono text-slate-400"></p>
+      </div>
+      <button onclick="closeChart()" class="px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/40 text-xs font-bold">✕ Close</button>
+    </div>
+    <canvas id="gann-canvas" width="860" height="360" class="w-full bg-[#090d16] rounded-xl border border-terminal-border"></canvas>
+    <div id="modal-levels" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono"></div>
+  </div>
+</div>
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+<!-- Custom Stock Modal -->
+<div id="custom-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="bg-terminal-card border border-terminal-border rounded-2xl max-w-md w-full p-5 space-y-4">
+    <div class="flex justify-between items-center border-b border-terminal-border pb-2">
+      <h3 class="text-base font-extrabold text-white">➕ Add Custom Stock / Manual Swing</h3>
+      <button onclick="document.getElementById('custom-modal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm">✕</button>
+    </div>
+    <div class="space-y-3 text-xs">
+      <div>
+        <label class="text-slate-400 block mb-1">Stock Symbol (e.g. RELIANCE or NIFTY)</label>
+        <input id="cust-sym" type="text" placeholder="SYMBOL" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white uppercase" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-slate-400 block mb-1">Swing Type</label>
+          <select id="cust-side" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white">
+            <option value="LOW">Bottom to Top (Swing Low)</option>
+            <option value="HIGH">Top to Bottom (Swing High)</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">Current Price (LTP ₹)</label>
+          <input id="cust-ltp" type="number" step="0.05" placeholder="1500" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-slate-400 block mb-1">Base Swing Date</label>
+          <input id="cust-date" type="date" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">Base Swing Price (₹)</label>
+          <input id="cust-price" type="number" step="0.05" placeholder="1420" class="w-full bg-terminal-surface border border-terminal-border rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+      <button onclick="addCustomStock()" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white">Calculate & Add to Terminal</button>
+    </div>
+  </div>
+</div>
 
-UNIVERSE = {
-    "Banking & Finance": [
-        "HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK", "KOTAKBANK",
-        "INDUSINDBK", "BANKBARODA", "PNB", "CANBK", "IDFCFIRSTB",
-        "FEDERALBNK", "AUBANK", "BANDHANBNK", "RBLBANK", "BAJFINANCE",
-        "BAJAJFINSV", "CHOLAFIN", "SHRIRAMFIN", "SBILIFE", "HDFCLIFE"
-    ],
-    "IT & Tech": [
-        "TCS", "INFY", "WIPRO", "HCLTECH", "TECHM", "LTIM",
-        "PERSISTENT", "COFORGE", "MPHASIS", "OFSS", "TATAELXSI", "KPITTECH"
-    ],
-    "Energy & Power": [
-        "RELIANCE", "ONGC", "BPCL", "IOC", "GAIL", "NTPC",
-        "POWERGRID", "COALINDIA", "TATAPOWER", "ADANIGREEN", "ADANIPORTS", "PETRONET"
-    ],
-    "Auto & Mobility": [
-        "TMPV", "M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT", "HEROMOTOCO",
-        "TVSMOTOR", "ASHOKLEY", "MOTHERSON", "BALKRISIND", "BHARATFORG", "EXIDEIND"
-    ],
-    "Pharma & Healthcare": [
-        "SUNPHARMA", "CIPLA", "DRREDDY", "DIVISLAB", "LUPIN", "AUROPHARMA",
-        "TORNTPHARM", "ALKEM", "BIOCON", "LAURUSLABS", "APOLLOHOSP", "MAXHEALTH"
-    ],
-    "Metals & Mining": [
-        "TATASTEEL", "HINDALCO", "JSWSTEEL", "VEDL", "JINDALSTEL",
-        "NMDC", "SAIL", "NATIONALUM", "HINDCOPPER", "APLAPOLLO"
-    ],
-    "FMCG & Consumer": [
-        "ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA", "DABUR", "MARICO",
-        "GODREJCP", "COLPAL", "TATACONSUM", "ETERNAL", "TITAN", "TRENT"
-    ],
-    "Telecom & Infra": [
-        "BHARTIARTL", "LT", "ULTRACEMCO", "GRASIM", "AMBUJACEM",
-        "ACC", "SIEMENS", "ABB", "HAVELLS", "INDUSTOWER"
-    ]
-}
+<header class="sticky top-0 z-40 bg-[#0b0f19]/95 backdrop-blur border-b border-terminal-border px-4 py-3">
+  <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500 to-indigo-600 flex items-center justify-center font-bold text-white">G9</div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-lg font-extrabold text-white">W.D. GANN CYCLE</h1>
+          <span id="stock-count-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">100 NSE F&O</span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> LIVE GITHUB NSE FEED
+          </span>
+        </div>
+        <p id="last-updated" class="text-xs text-slate-400 font-mono">Loading live NSE F&O data...</p>
+      </div>
+    </div>
 
-SECTOR_INDICES = {
-    "Banking & Finance": "^NSEBANK",
-    "IT & Tech": "^CNXIT",
-    "Energy & Power": "^CNXENERGY",
-    "Auto & Mobility": "^CNXAUTO",
-    "Pharma & Healthcare": "^CNXPHARMA",
-    "Metals & Mining": "^CNXMETAL",
-    "FMCG & Consumer": "^CNXFMCG",
-    "Telecom & Infra": "^CNXINFRA"
-}
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="search-input" type="text" placeholder="Search stock..." class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500" />
+      <select id="sector-filter" class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-white">
+        <option value="ALL">All 8 Sectors</option>
+        <option>Banking & Finance</option>
+        <option>IT & Tech</option>
+        <option>Energy & Power</option>
+        <option>Auto & Mobility</option>
+        <option>Pharma & Healthcare</option>
+        <option>Metals & Mining</option>
+        <option>FMCG & Consumer</option>
+        <option>Telecom & Infra</option>
+      </select>
+      <select id="sort-select" class="bg-terminal-surface border border-terminal-border rounded-lg px-3 py-1.5 text-xs text-amber-300 font-semibold">
+        <option value="STARS_DESC">Sort: ⭐⭐⭐⭐⭐ High to Low</option>
+        <option value="DATE_ASC">Sort: Exact Next Date (Asc ↑)</option>
+        <option value="DATE_DESC">Sort: Exact Next Date (Desc ↓)</option>
+        <option value="PRICE_ASC">Sort: Price LTP (Low to High ↑)</option>
+        <option value="PRICE_DESC">Sort: Price LTP (High to Low ↓)</option>
+      </select>
+      <button onclick="document.getElementById('custom-modal').classList.remove('hidden')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">+ Custom Stock</button>
+      <button onclick="resetOverrides()" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold">Reset Edits</button>
+      <button onclick="loadData()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Refresh</button>
+    </div>
+  </div>
+</header>
 
-CYCLES = [45, 60, 89, 90, 120, 144, 180, 270, 360]
-SOLSTICE_DATES = [(3, 21), (6, 21), (9, 23), (12, 22)]
+<main class="max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+  <div class="flex flex-wrap gap-2 border-b border-terminal-border pb-3">
+    <button onclick="switchTab('PRIORITY')" id="tab-PRIORITY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white">PRIORITY DASHBOARD</button>
+    <button onclick="switchTab('COMMON_TF')" id="tab-COMMON_TF" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-amber-300">🔥 D+W+M COMMON</button>
+    <button onclick="switchTab('SQUARED')" id="tab-SQUARED" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-purple-300">⚡ PRICE-TIME SQUARED</button>
+    <button onclick="switchTab('FLIP')" id="tab-FLIP" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-cyan-300">🔄 POST-CYCLE FLIP</button>
+    <button onclick="switchTab('DAILY')" id="tab-DAILY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: DAILY</button>
+    <button onclick="switchTab('WEEKLY')" id="tab-WEEKLY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: WEEKLY</button>
+    <button onclick="switchTab('MONTHLY')" id="tab-MONTHLY" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">MASTER: MONTHLY</button>
+    <button onclick="switchTab('SECTORS')" id="tab-SECTORS" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-terminal-surface text-slate-300">8 SECTORS</button>
+  </div>
 
-def safe_num(val, default=0.0):
-    try:
-        v = float(val)
-        if math.isnan(v) or math.isinf(v):
-            return default
-        return v
-    except Exception:
-        return default
+  <div id="content-area"></div>
+</main>
 
-def next_trading_day(dt):
-    while dt.weekday() >= 5:
-        dt += timedelta(days=1)
-    return dt
+<script>
+let GLOBAL_DATA = null;
+let CURRENT_TAB = 'PRIORITY';
+const OVERRIDE_KEY = 'gann_manual_overrides_v1';
+const CUSTOM_KEY = 'gann_custom_stocks_v1';
 
-def is_universal_gann_date(dt):
-    for m, d in SOLSTICE_DATES:
-        sd = next_trading_day(datetime(dt.year, m, d))
-        if abs((dt.date() - sd.date()).days) <= 1:
-            return True
-    if dt.day in:
-        return True
-    return False
+function calcManualGann(basePrice, baseDateStr, ltp, sideType) {
+  const bp = parseFloat(basePrice);
+  const r = Math.sqrt(Math.max(1, bp));
+  const degs =;
+  const levels = {
+    buy_above: +((r + 0.25) ** 2).toFixed(2),
+    sell_below: +(Math.max(0.05, (r - 0.25) ** 2)).toFixed(2)
+  };
+  degs.forEach(d => {
+    levels['up_' + d] = +((r + d / 180) ** 2).toFixed(2);
+    levels['dn_' + d] = +(Math.max(0.05, (r - d / 180) ** 2)).toFixed(2);
+  });
 
-def gann_sq9(price):
-    p = max(1.0, safe_num(price, 100.0))
-    r = math.sqrt(p)
-    degs = [45, 90, 135, 180, 270, 360]
-    res = {
-        "buy_above": round((r + 0.25) ** 2, 2),
-        "sell_below": round(max(0.05, (r - 0.25) ** 2), 2)
-    }
-    for d in degs:
-        step = d / 180.0
-        res[f"up_{d}"] = round((r + step) ** 2, 2)
-        res[f"dn_{d}"] = round(max(0.05, (r - step) ** 2), 2)
-    return res
-
-def calc_tech(df):
-    c = df['Close'].ffill()
-    h = df['High'].ffill()
-    l = df['Low'].ffill()
-    v = df['Volume'].fillna(0)
-
-    delta = c.diff()
-    gain = delta.clip(lower=0).rolling(14).mean()
-    loss = (-delta.clip(upper=0)).rolling(14).mean()
-
-    lg = safe_num(gain.iloc[-1], 0.0)
-    ll = safe_num(loss.iloc[-1], 0.0)
-    if ll == 0:
-        rsi = 100.0 if lg > 0 else 50.0
-    else:
-        rsi = 100.0 - (100.0 / (1.0 + (lg / ll)))
-
-    tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
-    atr = safe_num(tr.rolling(14).mean().iloc[-1], 0.0)
-
-    avg_v = safe_num(v.iloc[-11:-1].mean(), 0.0)
-    last_v = safe_num(v.iloc[-1], 0.0)
-    rvol = (last_v / avg_v) if avg_v > 0 else 1.0
-
-    return round(safe_num(rvol, 1.0), 2), round(safe_num(rsi, 50.0), 1), round(safe_num(atr, 0.0), 2)
-
-def fetch_stock_data(sym):
-    ticker_str = f"{sym}.NS"
-    for attempt in range(3):
-        try:
-            tk = yf.Ticker(ticker_str)
-            df = tk.history(period="4y", interval="1d", auto_adjust=False)
-            if df is not None and len(df) >= 15:
-                df.index = pd.to_datetime(df.index).tz_localize(None)
-                try:
-                    fi = tk.fast_info
-                    lp = safe_num(fi.get('lastPrice') or fi.get('last_price'), 0.0)
-                    if lp > 0:
-                        df.iloc[-1, df.columns.get_loc('Close')] = lp
-                        if lp > df.iloc[-1]['High']:
-                            df.iloc[-1, df.columns.get_loc('High')] = lp
-                        if lp < df.iloc[-1]['Low']:
-                            df.iloc[-1, df.columns.get_loc('Low')] = lp
-                except Exception:
-                    pass
-                return df
-        except Exception:
-            time.sleep(0.6)
-    return None
-
-def build_swing_side(df, lookback, side_type, ltp, chg_pct, sec_trend):
-    sub = df.tail(lookback)
-    if side_type == "LOW":
-        idx = sub['Low'].idxmin()
-        base_price = round(safe_num(sub.loc[idx, 'Low'], ltp), 2)
-    else:
-        idx = sub['High'].idxmax()
-        base_price = round(safe_num(sub.loc[idx, 'High'], ltp), 2)
-
-    base_dt = pd.Timestamp(idx).to_pydatetime().replace(tzinfo=None)
-    today_naive = NOW.replace(tzinfo=None)
-    levels = gann_sq9(base_price)
-
-    cycle_details = {}
-    next_cycle = "360d+"
-    next_date = "-"
-    next_date_iso = "2099-12-31"
-    days_left = 999
-    is_144_due = False
-    is_seasonal_due = False
-    flip_signal = None
-
-    for c in CYCLES:
-        tdt = next_trading_day(base_dt + timedelta(days=c))
-        diff = (tdt.date() - today_naive.date()).days
-        label = "89d Fibo" if c == 89 else ("144d MASTER" if c == 144 else f"{c}d")
-
-        if diff < 0:
-            near_idx = df.index.get_indexer([pd.Timestamp(tdt)], method='nearest')[0]
-            if 0 <= near_idx < len(df):
-                row = df.iloc[near_idx]
-                c_close = round(safe_num(row['Close'], ltp), 2)
-                c_open = round(safe_num(row['Open'], c_close), 2)
-                pts = round(c_close - base_price, 2)
-                pct = round((pts / base_price) * 100, 2) if base_price > 0 else 0.0
-                cycle_details[str(c)] = {
-                    "date": tdt.strftime("%d-%b-%y"),
-                    "done": True,
-                    "close": c_close,
-                    "candle": "Green" if c_close >= c_open else "Red",
-                    "pts": pts,
-                    "pct": pct
-                }
-                if -2 <= diff <= -1:
-                    if side_type == "LOW" and ltp < levels["sell_below"]:
-                        flip_signal = "FLIPPED TO BEARISH -> TAKE PUT SIDE"
-                    elif side_type == "HIGH" and ltp > levels["buy_above"]:
-                        flip_signal = "FLIPPED TO BULLISH -> TAKE CALL SIDE"
-            else:
-                cycle_details[str(c)] = {"date": tdt.strftime("%d-%b-%y"), "done": False}
-        else:
-            cycle_details[str(c)] = {"date": tdt.strftime("%d-%b-%y"), "done": False}
-            if diff == 0:
-                if side_type == "LOW" and ltp < levels["sell_below"]:
-                    flip_signal = "T+0 BEARISH FLIP -> TAKE PUT SIDE"
-                elif side_type == "HIGH" and ltp > levels["buy_above"]:
-                    flip_signal = "T+0 BULLISH FLIP -> TAKE CALL SIDE"
-            if diff < days_left:
-                days_left = diff
-                next_cycle = label
-                next_date = tdt.strftime("%d-%b-%y")
-                next_date_iso = tdt.strftime("%Y-%m-%d")
-                is_144_due = (c == 144)
-                is_seasonal_due = is_universal_gann_date(tdt)
-
-    bars = max(1, len(df.loc[idx:]) - 1)
-    pts_move = abs(ltp - base_price)
-    pct_move = (pts_move / base_price) * 100 if base_price > 0 else 0.0
-    gann_deg_moved = abs(math.sqrt(max(1.0, ltp)) - math.sqrt(max(1.0, base_price))) * 180.0
-    is_squared = (bars >= 8) and (
-        abs(pct_move - bars) <= 1.2 or
-        abs(gann_deg_moved - bars) <= 3.0 or
-        abs(pts_move - bars) <= max(2.0, bars * 0.03)
-    )
-
-    if side_type == "LOW":
-        next_bias = "BEARISH" if (flip_signal or ltp < levels["sell_below"]) else "BULLISH"
-    else:
-        next_bias = "BULLISH" if (flip_signal or ltp > levels["buy_above"]) else "BEARISH"
-
-    return {
-        "swing_type": side_type,
-        "base_date": base_dt.strftime("%Y-%m-%d"),
-        "base_price": base_price,
-        "ltp": ltp,
-        "chg_pct": chg_pct,
-        "next_cycle": next_cycle,
-        "next_date": next_date,
-        "next_date_iso": next_date_iso,
-        "days_left": days_left,
-        "next_bias": next_bias,
-        "is_144_due": is_144_due,
-        "is_seasonal_due": is_seasonal_due,
-        "is_squared": is_squared,
-        "flip_signal": flip_signal,
-        "cycles": cycle_details,
-        "levels": levels
-    }
-
-def send_telegram(msg):
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        return
-    url = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
-    try:
-        requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}, timeout=15)
-    except Exception:
-        pass
-
-def main():
-    sectors_data = {}
-    for sec, idx in SECTOR_INDICES.items():
-        try:
-            sdf = yf.Ticker(idx).history(period="3mo", interval="1d", auto_adjust=False)
-            if len(sdf) >= 20:
-                sma20 = safe_num(sdf['Close'].rolling(20).mean().iloc[-1], 0.0)
-                ltp = safe_num(sdf['Close'].iloc[-1], 0.0)
-                prev = safe_num(sdf['Close'].iloc[-2], ltp)
+  const baseDt = new Date(baseDateStr);
+  const today = new Date();
