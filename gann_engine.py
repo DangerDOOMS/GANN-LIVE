@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-W.D. GANN CYCLE ENGINE
+W.D. GANN CYCLE ENGINE (Updated 100 NSE F&O Elite Stocks, 8 Sectors)
 Automated backend for tracking 100 NSE F&O stocks across 8 sectors.
 Generates gann_data.json for GitHub Pages and sends optional Telegram HTML alerts.
 """
@@ -19,7 +19,6 @@ import pandas as pd
 import yfinance as yf
 import requests
 
-# Configure Logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -27,76 +26,83 @@ logging.basicConfig(
 )
 logger = logging.getLogger("GANN_ENGINE")
 
-# IST Timezone (UTC+5:30)
 IST = timezone(timedelta(hours=5, minutes=30))
 
 # ==============================================================================
-# 1. EXACT 100 NSE F&O STOCKS & 8 SECTOR INDICES
+# 1. UPDATED 100 NSE F&O ELITE STOCKS & 8 SECTORS
 # ==============================================================================
 SECTORS: Dict[str, Dict[str, Any]] = {
-    "Banking & Finance": {
+    "Banking & Financials": {
         "index": "^NSEBANK",
         "stocks": [
-            "HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK", "KOTAKBANK",
-            "INDUSINDBK", "BANKBARODA", "PNB", "CANBK", "IDFCFIRSTB",
-            "FEDERALBNK", "AUBANK", "BANDHANBNK", "RBLBANK", "BAJFINANCE",
-            "BAJAJFINSV", "CHOLAFIN", "SHRIRAMFIN", "SBILIFE", "HDFCLIFE",
+            "HDFCBANK", "SBIN", "ICICIBANK", "AXISBANK", "KOTAKBANK",
+            "INDUSINDBK", "PNB", "BANKBARODA", "CANBK", "IDFCFIRSTB",
+            "FEDERALBNK", "AUBANK", "BAJFINANCE", "BAJAJFINSV", "JIOFIN",
+            "SHRIRAMFIN", "CHOLAFIN", "MUTHOOTFIN", "MANAPPURAM", "ABCAPITAL",
+            "LTF",
         ],
     },
-    "IT & Tech": {
+    "Capital Markets & Broking": {
+        "index": "^CNXFIN",
+        "stocks": [
+            "BSE", "CDSL", "MCX", "ANGELONE", "360ONE",
+            "MOTILALOFS", "HDFCAMC", "KFINTECH", "POLICYBZR",
+        ],
+    },
+    "IT, Tech & Digital": {
         "index": "^CNXIT",
         "stocks": [
-            "TCS", "INFY", "WIPRO", "HCLTECH", "TECHM",
-            "LTIM", "PERSISTENT", "COFORGE", "MPHASIS", "OFSS",
-            "TATAELXSI", "KPITTECH",
+            "INFY", "TCS", "HCLTECH", "WIPRO", "TECHM",
+            "LTM", "PERSISTENT", "COFORGE", "TATAELXSI", "KPITTECH",
+            "ETERNAL", "SWIGGY", "NYKAA", "NAUKRI", "PAYTM",
         ],
     },
-    "Energy & Power": {
-        "index": "^CNXENERGY",
-        "stocks": [
-            "RELIANCE", "ONGC", "BPCL", "IOC", "GAIL",
-            "NTPC", "POWERGRID", "COALINDIA", "TATAPOWER", "ADANIGREEN",
-            "ADANIPORTS", "PETRONET",
-        ],
-    },
-    "Auto & Mobility": {
+    "Auto & Ancillaries": {
         "index": "^CNXAUTO",
         "stocks": [
-            "TMPV", "M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT",
-            "HEROMOTOCO", "TVSMOTOR", "ASHOKLEY", "MOTHERSON", "BALKRISIND",
-            "BHARATFORG", "EXIDEIND",
+            "TMPV", "M&M", "MARUTI", "BAJAJ-AUTO", "HEROMOTOCO",
+            "EICHERMOT", "TVSMOTOR", "MOTHERSON",
         ],
     },
     "Pharma & Healthcare": {
         "index": "^CNXPHARMA",
         "stocks": [
-            "SUNPHARMA", "CIPLA", "DRREDDY", "DIVISLAB", "LUPIN",
-            "AUROPHARMA", "TORNTPHARM", "ALKEM", "BIOCON", "LAURUSLABS",
-            "APOLLOHOSP", "MAXHEALTH",
+            "SUNPHARMA", "CIPLA", "DRREDDY", "LUPIN", "LAURUSLABS",
+            "GLENMARK", "AUROPHARMA", "DIVISLAB",
         ],
     },
-    "Metals & Mining": {
+    "Defence, Railways & Power": {
+        "index": "^CNXENERGY",
+        "stocks": [
+            "HAL", "BEL", "BDL", "COCHINSHIP", "MAZDOCK",
+            "RVNL", "BHEL", "PFC", "RECLTD", "TATAPOWER",
+            "ADANIPOWER", "JSWENERGY", "SUZLON", "CGPOWER", "LT",
+        ],
+    },
+    "Metals, Adani & Energy": {
         "index": "^CNXMETAL",
         "stocks": [
-            "TATASTEEL", "HINDALCO", "JSWSTEEL", "VEDL", "JINDALSTEL",
-            "NMDC", "SAIL", "NATIONALUM", "HINDCOPPER", "APLAPOLLO",
+            "RELIANCE", "ADANIENT", "ADANIPORTS", "VEDL",
+            "HINDALCO", "JSWSTEEL", "JINDALSTEL",
         ],
     },
-    "FMCG & Consumer": {
+    "Consumer, Retail & Realty": {
         "index": "^CNXFMCG",
         "stocks": [
-            "ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA", "DABUR",
-            "MARICO", "GODREJCP", "COLPAL", "TATACONSUM", "ETERNAL",
-            "TITAN", "TRENT",
+            "ASIANPAINT", "ULTRACEMCO", "TITAN", "KALYANKJIL", "TRENT",
+            "DMART", "VBL", "VOLTAS", "DIXON", "POLYCAB",
+            "DLF", "GODREJPROP", "OBEROIRLTY", "LODHA", "BHARTIARTL",
+            "INDIGO", "INDHOTEL",
         ],
     },
-    "Telecom & Infra": {
-        "index": "^CNXINFRA",
-        "stocks": [
-            "BHARTIARTL", "LT", "ULTRACEMCO", "GRASIM", "AMBUJACEM",
-            "ACC", "SIEMENS", "ABB", "HAVELLS", "INDUSTOWER",
-        ],
-    },
+}
+
+TICKER_FALLBACKS: Dict[str, List[str]] = {
+    "LTM": ["LTM.NS", "LTIM.NS"],
+    "TMPV": ["TMPV.NS", "TATAMOTORS.NS"],
+    "ETERNAL": ["ETERNAL.NS", "ZOMATO.NS"],
+    "360ONE": ["360ONE.NS"],
+    "ADANIPOWER": ["ADANIPOWER.NS"],
 }
 
 CYCLE_DAYS = [
@@ -111,14 +117,14 @@ CYCLE_DAYS = [
     (360, "360d"),
 ]
 
+# Only 4 major Equinox/Solstice seasonal dates (monthly 5-7 & 20-23 noise removed)
 SEASONAL_DATES = {(3, 21), (6, 21), (9, 23), (12, 22)}
 
 
 # ==============================================================================
-# 2. HELPER FUNCTIONS (SANITIZATION, DATES, MATH)
+# 2. HELPER FUNCTIONS
 # ==============================================================================
 def clean_float(val: Any, decimals: int = 2) -> float:
-    """Sanitize any float to ensure zero NaN/Infinity in JSON output."""
     try:
         f = float(val)
         if math.isnan(f) or math.isinf(f):
@@ -129,28 +135,28 @@ def clean_float(val: Any, decimals: int = 2) -> float:
 
 
 def shift_to_weekday(dt: datetime) -> datetime:
-    """Shift Saturday/Sunday to next Monday."""
-    if dt.weekday() == 5:  # Saturday
+    if dt.weekday() == 5:
         return dt + timedelta(days=2)
-    elif dt.weekday() == 6:  # Sunday
+    if dt.weekday() == 6:
         return dt + timedelta(days=1)
     return dt
 
 
-def is_seasonal_date(dt: datetime) -> bool:
-    """Check universal seasonal dates (21 Mar, 21 Jun, 23 Sep, 22 Dec) or windows 5-7 / 20-23."""
-    if (dt.month, dt.day) in SEASONAL_DATES:
-        return True
-    if dt.day in (5, 6, 7, 20, 21, 22, 23):
-        return True
+def is_seasonal_date(dt: datetime, window_days: int = 1) -> bool:
+    for m, d in SEASONAL_DATES:
+        try:
+            ref = datetime(dt.year, m, d)
+            if abs((dt.date() - ref.date()).days) <= window_days:
+                return True
+        except ValueError:
+            continue
     return False
 
 
 def calc_gann_sq9(base_price: float) -> Dict[str, Any]:
-    """Calculate Gann Square of 9 upside/downside levels from a base price."""
     base = max(clean_float(base_price, 4), 0.01)
     sqrt_base = math.sqrt(base)
-    angles = [45, 90, 135, 180, 270, 360]
+    angles = [45, 90, 135, 180, 225, 270, 360]
 
     upside = {}
     downside = {}
@@ -169,7 +175,6 @@ def calc_gann_sq9(base_price: float) -> Dict[str, Any]:
 
 
 def compute_technicals(df: pd.DataFrame) -> Dict[str, float]:
-    """Compute 14-period RSI, 14-period ATR (INR), and RVOL (vs 10-day avg)."""
     if df is None or len(df) < 15:
         return {"rsi": 50.0, "atr": 0.0, "rvol": 1.0}
 
@@ -178,7 +183,6 @@ def compute_technicals(df: pd.DataFrame) -> Dict[str, float]:
     low = df["Low"].astype(float)
     vol = df["Volume"].astype(float) if "Volume" in df.columns else pd.Series(1.0, index=df.index)
 
-    # RSI 14
     delta = close.diff()
     gain = delta.clip(lower=0.0)
     loss = -delta.clip(upper=0.0)
@@ -190,7 +194,6 @@ def compute_technicals(df: pd.DataFrame) -> Dict[str, float]:
     if rsi == 0.0 and avg_loss.iloc[-1] == 0 and avg_gain.iloc[-1] > 0:
         rsi = 100.0
 
-    # ATR 14
     prev_close = close.shift(1)
     tr = pd.concat(
         [high - low, (high - prev_close).abs(), (low - prev_close).abs()],
@@ -199,7 +202,6 @@ def compute_technicals(df: pd.DataFrame) -> Dict[str, float]:
     atr_series = tr.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
     atr = clean_float(atr_series.iloc[-1], 2)
 
-    # RVOL vs 10-day avg
     if len(vol) >= 11:
         avg_vol_10 = vol.iloc[-11:-1].mean()
         cur_vol = vol.iloc[-1]
@@ -211,9 +213,6 @@ def compute_technicals(df: pd.DataFrame) -> Dict[str, float]:
 
 
 def find_major_swings(df: pd.DataFrame, lookback_bars: int = 120) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """
-    Detect latest major Swing Low (Bottom-to-Top) and latest major Swing High (Top-to-Bottom).
-    """
     if df is None or len(df) < 10:
         last_dt = datetime.now(IST).strftime("%Y-%m-%d")
         return (
@@ -222,11 +221,7 @@ def find_major_swings(df: pd.DataFrame, lookback_bars: int = 120) -> Tuple[Dict[
         )
 
     sub = df.iloc[-lookback_bars:] if len(df) > lookback_bars else df
-    # Avoid picking the absolute last bar if possible so cycles have elapsed
-    if len(sub) > 15:
-        search_sub = sub.iloc[:-5]
-    else:
-        search_sub = sub
+    search_sub = sub.iloc[:-5] if len(sub) > 15 else sub
 
     low_idx_label = search_sub["Low"].idxmin()
     high_idx_label = search_sub["High"].idxmax()
@@ -252,7 +247,6 @@ def find_major_swings(df: pd.DataFrame, lookback_bars: int = 120) -> Tuple[Dict[
 
 
 def get_historical_close_on_or_after(df: pd.DataFrame, target_dt: datetime) -> Optional[Dict[str, Any]]:
-    """Fetch actual historical bar on or immediately after a completed cycle date."""
     target_date_str = target_dt.strftime("%Y-%m-%d")
     idx_dates = pd.to_datetime(df.index).tz_localize(None).strftime("%Y-%m-%d")
     matches = np.where(idx_dates >= target_date_str)[0]
@@ -262,11 +256,10 @@ def get_historical_close_on_or_after(df: pd.DataFrame, target_dt: datetime) -> O
     row = df.iloc[pos]
     o = clean_float(row["Open"], 2)
     c = clean_float(row["Close"], 2)
-    color = "Green" if c >= o else "Red"
     return {
         "close": c,
         "open": o,
-        "color": color,
+        "color": "Green" if c >= o else "Red",
         "actual_date": idx_dates[pos],
     }
 
@@ -274,11 +267,10 @@ def get_historical_close_on_or_after(df: pd.DataFrame, target_dt: datetime) -> O
 def analyze_swing(
     df: pd.DataFrame,
     swing: Dict[str, Any],
-    direction: str,  # "low" (Bottom-to-Top) or "high" (Top-to-Bottom)
+    direction: str,
     ltp: float,
     today_dt: datetime,
 ) -> Dict[str, Any]:
-    """Compute Active Cycles, Post-Mortem Log, Sq9, Price-Time Squaring, and Post-Cycle Flip."""
     base_dt = datetime.strptime(swing["date"], "%Y-%m-%d")
     base_price = swing["price"]
     sq9 = calc_gann_sq9(base_price)
@@ -344,7 +336,6 @@ def analyze_swing(
             "net_pct": net_pct,
         }
 
-    # Price-Time Squaring (1:1)
     elapsed_bars = max(0, (len(df) - 1) - swing["idx"])
     pts_move = abs(ltp - base_price)
     pct_move = (pts_move / base_price * 100.0) if base_price > 0 else 0.0
@@ -363,7 +354,6 @@ def analyze_swing(
             is_squared = True
             square_reason = f"{elapsed_bars} bars ≈ {gann_deg_move:.1f}° Gann"
 
-    # Post-Cycle Trend Flip (T+0 to T+2)
     trend_flip = False
     flip_signal = ""
     if recent_completed_diff in (-2, -1, 0):
@@ -374,7 +364,6 @@ def analyze_swing(
             trend_flip = True
             flip_signal = "FLIPPED TO BULLISH -> TAKE CALL SIDE"
 
-    # Bias Determination
     if trend_flip:
         bias = "BEARISH" if "BEARISH" in flip_signal else "BULLISH"
     elif ltp >= sq9["buy_above"]:
@@ -408,50 +397,45 @@ def analyze_swing(
     }
 
 
-def fetch_stock_df(symbol: str) -> Tuple[Optional[pd.DataFrame], float, float]:
-    """Fetch 4y Daily OHLCV and patch latest bar with fast_info['last_price']."""
-    ticker_sym = f"{symbol}.NS"
-    try:
-        tk = yf.Ticker(ticker_sym)
-        df = tk.history(period="4y", interval="1d", auto_adjust=False)
-        if df is None or df.empty:
-            return None, 0.0, 0.0
-
-        df = df.dropna(subset=["Close"]).copy()
-        if df.empty:
-            return None, 0.0, 0.0
-
-        # Ensure index is timezone-naive
-        if df.index.tz is not None:
-            df.index = df.index.tz_convert(IST).tz_localize(None)
-
-        prev_close = clean_float(df["Close"].iloc[-2], 2) if len(df) >= 2 else clean_float(df["Close"].iloc[-1], 2)
-        ltp = clean_float(df["Close"].iloc[-1], 2)
-
-        # Update latest bar using fast_info
+def fetch_stock_df(symbol: str) -> Tuple[Optional[pd.DataFrame], float, float, str]:
+    candidates = TICKER_FALLBACKS.get(symbol, [f"{symbol}.NS"])
+    for ticker_sym in candidates:
         try:
-            fi = tk.fast_info
-            fast_ltp = fi.get("last_price") if hasattr(fi, "get") else getattr(fi, "last_price", None)
-            if fast_ltp is not None and not math.isnan(float(fast_ltp)) and float(fast_ltp) > 0:
-                ltp = clean_float(fast_ltp, 2)
-                last_idx = df.index[-1]
-                df.loc[last_idx, "Close"] = ltp
-                if ltp > float(df.loc[last_idx, "High"]):
-                    df.loc[last_idx, "High"] = ltp
-                if ltp < float(df.loc[last_idx, "Low"]):
-                    df.loc[last_idx, "Low"] = ltp
-        except Exception:
-            pass
+            tk = yf.Ticker(ticker_sym)
+            df = tk.history(period="4y", interval="1d", auto_adjust=False)
+            if df is None or df.empty:
+                continue
+            df = df.dropna(subset=["Close"]).copy()
+            if df.empty:
+                continue
+            if df.index.tz is not None:
+                df.index = df.index.tz_convert(IST).tz_localize(None)
 
-        chg_pct = clean_float(((ltp - prev_close) / prev_close) * 100.0 if prev_close > 0 else 0.0, 2)
-        return df, ltp, chg_pct
-    except Exception as e:
-        logger.warning(f"Failed fetching {ticker_sym}: {e}")
-        return None, 0.0, 0.0
+            prev_close = clean_float(df["Close"].iloc[-2], 2) if len(df) >= 2 else clean_float(df["Close"].iloc[-1], 2)
+            ltp = clean_float(df["Close"].iloc[-1], 2)
+
+            try:
+                fi = tk.fast_info
+                fast_ltp = fi.get("last_price") if hasattr(fi, "get") else getattr(fi, "last_price", None)
+                if fast_ltp is not None and not math.isnan(float(fast_ltp)) and float(fast_ltp) > 0:
+                    ltp = clean_float(fast_ltp, 2)
+                    last_idx = df.index[-1]
+                    df.loc[last_idx, "Close"] = ltp
+                    if ltp > float(df.loc[last_idx, "High"]):
+                        df.loc[last_idx, "High"] = ltp
+                    if ltp < float(df.loc[last_idx, "Low"]):
+                        df.loc[last_idx, "Low"] = ltp
+            except Exception:
+                pass
+
+            chg_pct = clean_float(((ltp - prev_close) / prev_close) * 100.0 if prev_close > 0 else 0.0, 2)
+            return df, ltp, chg_pct, ticker_sym
+        except Exception as e:
+            logger.warning(f"Failed fetching {ticker_sym}: {e}")
+    return None, 0.0, 0.0, candidates[0]
 
 
 def fetch_sector_indices() -> Dict[str, Dict[str, Any]]:
-    """Fetch 8 NSE Sector Indices for trend matching & overview cards."""
     sector_data: Dict[str, Dict[str, Any]] = {}
     for s_name, s_info in SECTORS.items():
         idx_sym = s_info["index"]
@@ -472,41 +456,20 @@ def fetch_sector_indices() -> Dict[str, Dict[str, Any]]:
                     "count": len(s_info["stocks"]),
                 }
             else:
-                sector_data[s_name] = {
-                    "index": idx_sym,
-                    "price": 0.0,
-                    "chg_pct": 0.0,
-                    "trend": "NEUTRAL",
-                    "count": len(s_info["stocks"]),
-                }
+                sector_data[s_name] = {"index": idx_sym, "price": 0.0, "chg_pct": 0.0, "trend": "NEUTRAL", "count": len(s_info["stocks"])}
         except Exception as e:
             logger.warning(f"Sector index error {idx_sym}: {e}")
-            sector_data[s_name] = {
-                "index": idx_sym,
-                "price": 0.0,
-                "chg_pct": 0.0,
-                "trend": "NEUTRAL",
-                "count": len(s_info["stocks"]),
-            }
+            sector_data[s_name] = {"index": idx_sym, "price": 0.0, "chg_pct": 0.0, "trend": "NEUTRAL", "count": len(s_info["stocks"])}
     return sector_data
 
 
 def resample_ohlcv(df: pd.DataFrame, rule: str) -> pd.DataFrame:
-    """Resample Daily OHLCV into Weekly ('W-FRI') or Monthly ('ME')."""
-    agg_dict = {
-        "Open": "first",
-        "High": "max",
-        "Low": "min",
-        "Close": "last",
-        "Volume": "sum",
-    }
+    agg_dict = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
     cols = {k: v for k, v in agg_dict.items() if k in df.columns}
-    resampled = df.resample(rule).agg(cols).dropna(subset=["Close"])
-    return resampled
+    return df.resample(rule).agg(cols).dropna(subset=["Close"])
 
 
 def send_telegram_alert(payload: Dict[str, Any]) -> None:
-    """Send HTML summary alerts to Telegram using environment variables."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
@@ -520,7 +483,7 @@ def send_telegram_alert(payload: Dict[str, Any]) -> None:
 
     lines = [
         "<b>⚡ W.D. GANN CYCLE — LIVE UPDATE</b>",
-        f"<i>{payload['updated_at']} IST | Loaded: {len(stocks)}/100</i>",
+        f"<i>{payload['updated_at']} IST | Loaded: {len(stocks)}/{payload['expected_count']}</i>",
         "",
         f"🔄 <b>Post-Cycle Flips (T+0 to T+2):</b> {len(flips)}",
     ]
@@ -528,24 +491,18 @@ def send_telegram_alert(payload: Dict[str, Any]) -> None:
         sig = s["daily"]["low"]["flip_signal"] or s["daily"]["high"]["flip_signal"]
         lines.append(f"• <b>{s['symbol']}</b> (₹{s['ltp']}): {sig}")
 
-    lines.append("")
-    lines.append(f"⚡ <b>Price-Time Squared:</b> {len(squared)}")
+    lines.append(f"\n⚡ <b>Price-Time Squared:</b> {len(squared)}")
     for s in squared[:6]:
         lines.append(f"• <b>{s['symbol']}</b> (₹{s['ltp']}) | {s['stars']}⭐ | {s['confluence']}")
 
-    lines.append("")
-    lines.append(f"🔥 <b>4★ / 5★ Setups:</b> {len(high_stars)}")
+    lines.append(f"\n🔥 <b>4★ / 5★ Setups:</b> {len(high_stars)}")
     for s in sorted(high_stars, key=lambda x: x["stars"], reverse=True)[:8]:
         lines.append(f"• <b>{s['symbol']}</b> ({s['stars']}⭐) | {s['primary_bias']} | Next: {s['daily']['low']['next_date']}")
 
-    message = "\n".join(lines)
+    message = "\n".join(lines)[:4000]
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
-        r = requests.post(
-            url,
-            json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"},
-            timeout=15,
-        )
+        r = requests.post(url, json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"}, timeout=15)
         if r.status_code == 200:
             logger.info("Telegram alert sent successfully.")
         else:
@@ -554,13 +511,10 @@ def send_telegram_alert(payload: Dict[str, Any]) -> None:
         logger.warning(f"Failed sending Telegram alert: {e}")
 
 
-# ==============================================================================
-# 3. MAIN ENGINE EXECUTION
-# ==============================================================================
 def main() -> None:
     start_time = time.time()
     today_dt = datetime.now(IST)
-    logger.info("Starting W.D. GANN CYCLE Engine...")
+    logger.info("Starting W.D. GANN CYCLE Engine (100 F&O Elite)...")
 
     sector_data = fetch_sector_indices()
     all_stocks_output: List[Dict[str, Any]] = []
@@ -574,33 +528,27 @@ def main() -> None:
         for sym in s_info["stocks"]:
             processed += 1
             logger.info(f"[{processed}/{total_expected}] Processing {sym} ({sector_name})...")
-            df_daily, ltp, chg_pct = fetch_stock_df(sym)
+            df_daily, ltp, chg_pct, used_sym = fetch_stock_df(sym)
             if df_daily is None or ltp <= 0:
                 skipped_tickers.append(sym)
                 logger.warning(f"Skipped {sym} due to missing/empty data.")
                 continue
 
             tech = compute_technicals(df_daily)
-
-            # Multi-timeframe resampling
             df_weekly = resample_ohlcv(df_daily, "W-FRI")
             df_monthly = resample_ohlcv(df_daily, "ME")
 
-            # Dual Swings for D, W, M
             d_low_sw, d_high_sw = find_major_swings(df_daily, lookback_bars=180)
             w_low_sw, w_high_sw = find_major_swings(df_weekly, lookback_bars=104)
             m_low_sw, m_high_sw = find_major_swings(df_monthly, lookback_bars=36)
 
             daily_low = analyze_swing(df_daily, d_low_sw, "low", ltp, today_dt)
             daily_high = analyze_swing(df_daily, d_high_sw, "high", ltp, today_dt)
-
             weekly_low = analyze_swing(df_weekly, w_low_sw, "low", ltp, today_dt)
             weekly_high = analyze_swing(df_weekly, w_high_sw, "high", ltp, today_dt)
-
             monthly_low = analyze_swing(df_monthly, m_low_sw, "low", ltp, today_dt)
             monthly_high = analyze_swing(df_monthly, m_high_sw, "high", ltp, today_dt)
 
-            # Multi-Timeframe Confluence Check
             d_active = daily_low["active_cycle_trigger"] or daily_high["active_cycle_trigger"] or daily_low["is_squared"] or daily_high["is_squared"]
             w_active = weekly_low["active_cycle_trigger"] or weekly_high["active_cycle_trigger"] or weekly_low["is_squared"] or weekly_high["is_squared"]
             m_active = monthly_low["active_cycle_trigger"] or monthly_high["active_cycle_trigger"] or monthly_low["is_squared"] or monthly_high["is_squared"]
@@ -615,7 +563,6 @@ def main() -> None:
             confluence = "+".join(tf_hits) if tf_hits else "NONE"
             confluence_count = len(tf_hits)
 
-            # Primary Bias (prioritize trend flip, then daily low/high)
             if daily_low["trend_flip"]:
                 primary_bias = "BEARISH"
             elif daily_high["trend_flip"]:
@@ -625,40 +572,34 @@ def main() -> None:
             else:
                 primary_bias = daily_high["bias"]
 
-            # 5-Star Rating System
             stars = 0
-            # 1. Cycle or Squared trigger
             if d_active or daily_low["trend_flip"] or daily_high["trend_flip"]:
                 stars += 1
-            # 2. 144 Master / Seasonal Confluence
             if daily_low["has_144_or_seasonal"] or daily_high["has_144_or_seasonal"]:
                 stars += 1
-            # 3. RVOL >= 1.5x
             if tech["rvol"] >= 1.5:
                 stars += 1
-            # 4. Parent Sector Trend Match
             if sector_trend == primary_bias:
                 stars += 1
-            # 5. 2+ or 3/3 Timeframe Confluence
             if confluence_count >= 2:
                 stars += 1
             stars = max(1, min(5, stars)) if (d_active or w_active or m_active) else max(1, min(3, stars))
 
-            # Last 60 Daily Candles for Chart Modal
-            tail_60 = df_daily.tail(60)
-            candles_60 = []
-            for idx_dt, row in tail_60.iterrows():
-                candles_60.append({
+            candles_60 = [
+                {
                     "d": pd.Timestamp(idx_dt).strftime("%Y-%m-%d"),
                     "o": clean_float(row["Open"], 2),
                     "h": clean_float(row["High"], 2),
                     "l": clean_float(row["Low"], 2),
                     "c": clean_float(row["Close"], 2),
                     "v": int(clean_float(row.get("Volume", 0), 0)),
-                })
+                }
+                for idx_dt, row in df_daily.tail(60).iterrows()
+            ]
 
             all_stocks_output.append({
                 "symbol": sym,
+                "yf_symbol": used_sym,
                 "sector": sector_name,
                 "sector_trend": sector_trend,
                 "ltp": ltp,
@@ -686,12 +627,11 @@ def main() -> None:
         "stocks": all_stocks_output,
     }
 
-    output_path = "gann_data.json"
-    with open(output_path, "w", encoding="utf-8") as f:
+    with open("gann_data.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, allow_nan=False, indent=None)
 
     elapsed = round(time.time() - start_time, 1)
-    logger.info(f"Done! Wrote {output_path} ({len(all_stocks_output)}/{total_expected} stocks) in {elapsed}s.")
+    logger.info(f"Done! Wrote gann_data.json ({len(all_stocks_output)}/{total_expected} stocks) in {elapsed}s.")
     if skipped_tickers:
         logger.warning(f"Skipped tickers: {skipped_tickers}")
 
